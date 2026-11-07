@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-38 application modules under `tiebe.desktop.apps.<name>`. Each folder contains `default.nix` + `darlings.nix`.
+39 application modules under `tiebe.desktop.apps.<name>`. Each folder contains `default.nix` + `darlings.nix`.
 
 ## MODULE CATALOG
 
@@ -38,6 +38,7 @@
 | protonmail | simple | Email client |
 | remanager | simple | reMarkable tablet mod manager (Wails/GTK app via prebuilt tarball in overlay) |
 | rofi | complex | **Most complex app** (349L) — cheatsheet PDF generation + desktop entries |
+| solidcraft | simple | Upstream `inputs.solidcraft` package (GUI and `solidcraft-cli mcp`), using upstream's pinned Nixpkgs. Persists XDG data (settings and recovery) under `/persist`; OMP's MCP registration is user-managed in `~/.omp/agent/mcp.json` |
 | spotify | simple | Music |
 | steam | complex | `extraEnv.HOME` override, dual-path darlings with activation scripts, vendored `gamescope-input-holding.patch` (gamescope PR #1897 rebased onto the packaged tag) |
 | stremio | simple | Media center streaming client (`stremio-linux-shell`, QML-based) |

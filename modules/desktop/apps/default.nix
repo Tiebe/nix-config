@@ -31,6 +31,7 @@
     ./quantframe
     ./remanager
     ./rofi
+    ./solidcraft
     ./steam
     ./stremio
     ./thunderbird

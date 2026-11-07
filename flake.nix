@@ -103,6 +103,8 @@
     codex-desktop-linux.url = "github:ilysenko/codex-desktop-linux";
     codex-desktop-linux.inputs.nixpkgs.follows = "nixpkgs";
 
+    solidcraft.url = "github:tangency-labs/solidcraft/v0.30.1";
+
     fusion360-installer-src = {
       url = "git+https://codeberg.org/cryinkfly/Autodesk-Fusion-360-on-Linux?ref=main";
       flake = false;

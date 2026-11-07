@@ -344,6 +344,12 @@ The Helix module intentionally installs no TypeScript/JavaScript language
 server; TypeScript, JavaScript, TSX and JSX retain syntax highlighting but have
 empty language-server lists and automatic formatting disabled.
 
+`modules/desktop/apps/solidcraft/` uses the upstream `inputs.solidcraft` package
+for the desktop app and `solidcraft-cli` MCP server, with upstream's own pinned
+Nixpkgs. Victoria enables it; its darlings companion persists settings and
+recovery data in the user's XDG data directory. OMP's MCP entry is managed
+separately in `~/.omp/agent/mcp.json`.
+
 `modules/desktop/hyprland/programs/` holds the session shell modules, and they
 are mutually exclusive; exactly one of these three stacks is enabled per host:
 

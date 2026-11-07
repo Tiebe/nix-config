@@ -25,6 +25,7 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
   The former `desktop.apps.rea.enable` option has been removed. REA agent registration is
   user-managed with `npx -y rea-agents@6.4.0 setup` after a fresh login.
 - **jupiter** — `desktop.apps.heroic.enable` installs Heroic Games Launcher.
+- **victoria** — `desktop.apps.solidcraft.enable` installs SolidCraft and its MCP CLI.
 
 ## JUPITER HARDWARE INVENTORY
 
