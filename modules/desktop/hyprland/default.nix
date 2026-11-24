@@ -67,6 +67,7 @@ in {
       polkit_gnome
       pavucontrol
       blueman
+      kdePackages.dolphin
     ];
 
     # Polkit agent for auth dialogs; DankMaterialShell provides its own.
