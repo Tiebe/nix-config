@@ -19,12 +19,7 @@
   dmsCfg = config.tiebe.desktop.hyprland.programs.dankMaterialShell;
   hyprPkgs = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system};
 
-  # Powering a display off and on leaves it enabled with a 0x0 size
-  # while its modeset retries, and the next config/workspace refresh allocates its
-  # framebuffers at that size, aborting the compositor. Drop once upstream fixes.
-  hyprlandPatched = hyprPkgs.hyprland.overrideAttrs (old: {
-    patches = (old.patches or []) ++ [./propRefresher-zero-size-monitor.patch];
-  });
+  hyprlandPatched = hyprPkgs.hyprland;
 in {
   options = {
     tiebe.desktop.hyprland = {
