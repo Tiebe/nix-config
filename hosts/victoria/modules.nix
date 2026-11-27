@@ -113,7 +113,7 @@
         solidcraft.enable = true;
         remanager.enable = true;
         stremio.enable = true;
-        frameforge.enable = true;
+        frameforge.enable = false;
       };
     };
 
