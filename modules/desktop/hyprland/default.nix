@@ -15,7 +15,7 @@
     ;
   cfg = config.tiebe.desktop.hyprland;
   wallpaper = ../theme/wallpaper.jpg;
-  # DankMaterialShell brings its own polkit agent and wallpaper handling.
+  # DankMaterialShell owns wallpaper handling; hyprpolkitagent owns authentication.
   dmsCfg = config.tiebe.desktop.hyprland.programs.dankMaterialShell;
   hyprPkgs = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system};
 
@@ -44,6 +44,11 @@ in {
       portalPackage = hyprPkgs.xdg-desktop-portal-hyprland;
     };
 
+    security.polkit = {
+      enable = true;
+      enablePkexecWrapper = true;
+    };
+
     # XDG portal for screen sharing, file pickers, etc.
     xdg.portal = {
       enable = true;
@@ -59,31 +64,17 @@ in {
       brightnessctl
       playerctl
       libnotify
-      polkit_gnome
       pavucontrol
       blueman
       kdePackages.dolphin
     ];
 
-    # Polkit agent for auth dialogs; DankMaterialShell provides its own.
-    systemd.user.services.polkit-gnome-authentication-agent-1 = mkIf (!dmsCfg.enable) {
-      description = "polkit-gnome-authentication-agent-1";
-      wantedBy = ["graphical-session.target"];
-      wants = ["graphical-session.target"];
-      after = ["graphical-session.target"];
-      serviceConfig = {
-        Type = "simple";
-        ExecStart = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
-        Restart = "on-failure";
-        RestartSec = 1;
-        TimeoutStopSec = 10;
-      };
-    };
-
     # Enable dconf for GTK settings
     programs.dconf.enable = true;
 
     home-manager.users.tiebe = {
+      services.hyprpolkitagent.enable = true;
+
       # DankMaterialShell draws and manages the wallpaper itself.
       services.hyprpaper = mkIf (!dmsCfg.enable) {
         enable = true;

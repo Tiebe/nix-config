@@ -375,16 +375,21 @@ are mutually exclusive; exactly one of these three stacks is enabled per host:
    are substituted into `Commands.qml.in`.
 3. `dankMaterialShell` — upstream DankMaterialShell from the
    `dank-material-shell` flake input (`programs/dank-material-shell/`). It also
-   replaces the launcher (spotlight), clipboard history, polkit agent, wallpaper
-   handling, lock screen and idle handling, so `hyprland.lock`, `hyprland.idle`
-   and `apps.rofi` must be off; `hyprpaper` and the polkit-gnome agent in
-   `hyprland/default.nix` switch themselves off when it is enabled. Settings and
-   session state are runtime-written, so `darlings.nix` persists
+   replaces the launcher (spotlight), clipboard history, wallpaper handling,
+   lock screen and idle handling, so `hyprland.lock`, `hyprland.idle` and
+   `apps.rofi` must be off; `hyprpaper` switches itself off when it is enabled.
+   Authentication is handled by Home Manager's `hyprpolkitagent`; DMS's agent
+   is disabled with `DMS_DISABLE_POLKIT=1` to avoid duplicate registration.
+   Settings and session state are runtime-written, so `darlings.nix` persists
    `DankMaterialShell` under `/persist`.
 
 Each shell module asserts that the ones it replaces are disabled, and
 `binds.nix` points the launcher, clipboard, lock, session-menu and
 notification keys at whichever shell is enabled.
+
+The shared Hyprland module enables Polkit and its NixOS setuid `pkexec` wrapper,
+including in Jupiter's inherited EAC configuration. Authentication remains
+subject to the normal Polkit/PAM policies; no passwordless rule is added.
 
 `modules/desktop/hyprland/keyring/` enables GNOME Keyring's Secret Service for
 Hyprland. greetd includes the `login` PAM stack, which unlocks the login

@@ -19,7 +19,7 @@ in {
 
   options = {
     tiebe.desktop.hyprland.programs.dankMaterialShell = {
-      enable = mkEnableOption "DankMaterialShell: bar, launcher, notifications, control center, polkit agent, lock screen and idle handling";
+      enable = mkEnableOption "DankMaterialShell: bar, launcher, notifications, control center, lock screen and idle handling";
 
       command = mkOption {
         type = types.str;
@@ -46,6 +46,9 @@ in {
       enable = true;
       systemd.enable = true;
     };
+
+    # Use Home Manager's hyprpolkitagent instead of registering a second agent.
+    systemd.user.services.dms.environment.DMS_DISABLE_POLKIT = "1";
 
     # Battery, brightness and power profile widgets read UPower.
     services.upower.enable = true;
