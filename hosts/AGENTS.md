@@ -29,7 +29,8 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
   persistent private keys outside Git/store; no deployment has been implied.
   `.#jupiter-secureboot` and `.#jupiter-eac-boot` build the two internal boot
   paths. EAC remains outside normal signed generations; its specialisation
-  omits qrcam's external v4l2loopback package and load request.
+  omits qrcam's load request. Normal qrcam uses CachyOS's matching v4l2loopback,
+  not a duplicate external package.
   `eac.internal` exposes approval-gated ESP deployment and offline enrollment
   tools as flake packages. See `modules/system/boot/eac/README.md` for the
   separate ESP, key, EFI-entry, activation and reboot approval checkpoints.

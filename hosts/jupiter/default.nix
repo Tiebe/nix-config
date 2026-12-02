@@ -68,9 +68,8 @@ in {
     ];
   };
 
-  boot.extraModulePackages =
-    lib.mkIf (!config.tiebe.system.boot.eac.active)
-    (with config.boot.kernelPackages; [v4l2loopback]);
+  # CachyOS already supplies the matching, kmodigest-signed v4l2loopback.
+  # A duplicate external package overrides it and loses its aggregate trust key.
   boot.kernelModules = lib.mkIf (!config.tiebe.system.boot.eac.active) ["v4l2loopback"];
   boot.extraModprobeConfig = lib.mkIf (!config.tiebe.system.boot.eac.active) ''
     options v4l2loopback devices=1 video_nr=10 card_label="qrcam" exclusive_caps=1

@@ -16,9 +16,13 @@ Normal signing uses pinned upstream Lanzaboote v1.2.0 without a new flake input.
 Its signed stubs bind the kernel/initrd hashes; the normal kernel does not need
 an independent Authenticode signature. The normal CachyOS package selection is
 retained. Nixpkgs's image-only rebuild embeds the aggregated kmodigest module
-certificates, including qrcam's v4l2loopback, before the image is authenticated.
-The original modules remain unchanged. Actual qrcam loading must be checked
-at the normal-boot checkpoint; static certificate binding is not runtime proof.
+certificates, including qrcam's matching kernel-shipped v4l2loopback 0.15.4,
+before the image is authenticated. The redundant external package is removed:
+when it overrides the built-in driver, Nixpkgs's ordinal certificate aggregation
+omits its certificate. The image builder checks external certificates before
+insertion and retains decoder self-tests using the matching complete source.
+Original module bytes and qrcam options remain unchanged. Actual qrcam loading
+must be checked after boot; static binding is not runtime proof.
 Normal integrity lockdown/module enforcement is enabled; hibernation is not
 compatible with this lockdown policy.
 
@@ -216,6 +220,16 @@ Run `eac-deploy check --bundle /tmp/jupiter-eac-boot --esp /boot` read-only once
 the entire EAC bundle is built. No unsigned/manual fake boot bundle is a valid
 substitute for a completed system build.
 
+Completed non-activating validation: both full systems and the internal EAC
+bundle build; normal staging signs nine retained/new generation stubs and both
+manager paths. All eleven PE signatures and all kernel/initrd hash bindings
+verify. The new normal image contains the complete 1,998,360-byte module trust
+bundle; the matching qrcam driver's CMS signature verifies against its embedded
+certificate. Real-ESP EAC preflight verifies upstream signatures and hashes.
+Prepared closures are GC-rooted under `/persist/secureboot/builds/`.
+These checks do not prove firmware boot, historical-generation module policy,
+native EAC service operation, Heroic compatibility or Fortnite acceptance.
+
 ## Staged installation — separate explicit approvals required
 
 **These commands are a reviewed procedure, not authorization to execute them.**
@@ -250,7 +264,7 @@ entries. This is reversible menu migration, not deleting NixOS generations.
 Then, only after this separate approval:
 
 ```sh
-sudo nix-env --profile /nix/var/nix/profiles/system --set /tmp/jupiter-normal
+sudo nix-env --profile /nix/var/nix/profiles/system --set "$(readlink -f /tmp/jupiter-normal)"
 sudo /tmp/jupiter-normal/bin/switch-to-configuration boot
 ```
 
@@ -365,9 +379,9 @@ ext4 sysext at `/var/lib/extensions/easyanticheat_eos.raw`, refreshes sysext and
 writes conventional `/usr` executable/unit paths. Updates validate the supplied
 code signature/version before running an update helper. NixOS unit discovery,
 FHS ABI, authenticated writable-update storage and sysext lifecycle remain
-untested. No installer/service was executed on the host. A disposable isolated
-systemd VM without EFI/TPM passthrough is the appropriate next installation test;
-a fake systemctl or invented service state is not proof.
+untested. No installer/service was executed on the host. Native installation
+and authorization are reserved for the user's separately approved direct
+Jupiter test; no VM is required or prepared by this experiment.
 
 Epic documents **Epic Games Launcher + Proton**. Heroic documents UMU/default
 Proton-CachyOS capabilities, not EAC-v2 certification. Existing Steam Proton EAC
@@ -401,9 +415,11 @@ potentially destructive recovery operation, not a normal test step.
 
 `flake.nix` exposes normal system/staging/config and EAC deployment/enrollment
 outputs. `hosts/jupiter/modules.nix` enables normal signing and the internal
-EAC tooling, not an EAC child of normal generations. `modules/system/default.nix`
-imports the new signing module. `modules/system/boot/secure-boot/{default,
-installer,kernel-image,stage,darlings}.nix` implement upstream signing, private-key
+EAC tooling, not an EAC child of normal generations. `hosts/jupiter/default.nix`
+uses the kernel-shipped qrcam driver and retains its normal autoload/options
+while excluding it in EAC. `modules/system/default.nix` imports the new signing
+module. `modules/system/boot/secure-boot/{default,installer,kernel-image,stage,
+darlings}.nix` implement upstream signing, private-key
 preflight, module trust binding, safe offline staging and persistence.
 `eac/default.nix` now builds a versioned internal bundle; `deployment.nix` and
 `enrollment.nix` implement the staged tools. Agent guidance describes the new
