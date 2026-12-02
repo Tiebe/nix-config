@@ -25,11 +25,14 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
   The former `desktop.apps.rea.enable` option has been removed. REA agent registration is
   user-managed with `npx -y rea-agents@6.4.0 setup` after a fresh login.
 - **jupiter** — `desktop.apps.heroic.enable` installs Heroic Games Launcher.
-  Build-only EAC experiments use `.#jupiter-eac`, `.#jupiter-eac-initrd` and
-  `.#jupiter-eac-boot`; ordinary Jupiter keeps its current kernel and qrcam.
-  The reusable `tiebe.system.boot.eac` module is disabled by default; its `eac`
-  specialisation omits qrcam's external v4l2loopback package and load request.
-  See `modules/system/boot/eac/README.md` before attempting a boot.
+  `tiebe.system.boot.secureBoot.enable` prepares normal-generation signing with
+  persistent private keys outside Git/store; no deployment has been implied.
+  `.#jupiter-secureboot` and `.#jupiter-eac-boot` build the two internal boot
+  paths. EAC remains outside normal signed generations; its specialisation
+  omits qrcam's external v4l2loopback package and load request.
+  `eac.internal` exposes approval-gated ESP deployment and offline enrollment
+  tools as flake packages. See `modules/system/boot/eac/README.md` for the
+  separate ESP, key, EFI-entry, activation and reboot approval checkpoints.
 - **victoria** — `desktop.apps.solidcraft.enable` installs SolidCraft and its MCP CLI.
 
 ## JUPITER HARDWARE INVENTORY

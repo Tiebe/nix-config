@@ -1,310 +1,410 @@
-# Jupiter EAC experiment
+# Jupiter internal-disk Secure Boot / EAC experiment
 
-This is **not a working or Epic-accepted Fortnite configuration**. It imports
-CachyOS's signed boot artifacts and builds a NixOS EAC specialisation without
-installing it. Required EAC userspace integration, firmware setup and real
-attestation remain blockers. No bypasses, custom EAC protocols or local signing
-of upstream binaries are used.
-
-## Sources and verified artifacts (2026-12-02)
-
-Primary requirements:
-
-- [Epic Linux v2 requirements](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2)
-- [Fortnite beta announcement](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta)
-- [Epic player guide and official service download](https://www.easy.ac/support/articles#linux-setup)
-- [CachyOS EAC setup](https://wiki.cachyos.org/configuration/easy_anti_cheat/)
-- [CachyOS kernel packaging](https://github.com/CachyOS/linux-cachyos/tree/master/linux-cachyos-eac)
-- [Bootloader and certificate packaging](https://github.com/CachyOS/CachyOS-PKGBUILDS/tree/master/eac)
-- [Official package repository](https://mirror.cachyos.org/repo/x86_64/cachyos/)
-
-The supplied Nixpkgs `/pull/549372` URL redirects to an **open tracking issue**,
-not a merged PR: [end-to-end boot security](https://github.com/NixOS/nixpkgs/issues/549372).
-Also reviewed: [NixOS EAC discussion](https://discourse.nixos.org/t/eac-linux-v2-requirements-vs-boot-security-work-in-549372/80560)
-and [NixOS shim organizational issue](https://github.com/NixOS/org/issues/45).
-They do not establish that NixOS has an Epic-trusted signing authority today.
-
-All three reported CachyOS package names actually exist:
-
-| Package | Pinned repository version | Authentication |
-| --- | --- | --- |
-| linux-cachyos-eac | 7.3.5-2, x86_64 | Valid detached OpenPGP and EFI Authenticode signatures |
-| systemd-boot-cachyos-signed | 262.2_1-1, x86_64 | Valid detached OpenPGP and EFI Authenticode signatures |
-| cachyos-eac-signing-key | 1-2, any | Valid detached OpenPGP signature; certificate fingerprint matches upstream recipe |
-
-`packages.nix` pins SHA-256 hashes of each archive **and detached signature**.
-The OpenPGP signer is `882DCFE48E2051D48E2562ABF3B607488DB35A47`
-(`CachyOS <admin@cachyos.org>`). Its short ID matches CachyOS's repository
-instructions; the full key was independently obtained from Ubuntu's keyserver.
-The pinned official keyring archive and HTTPS sources bootstrap provenance;
-this is not an independent web-of-trust audit or a package transparency log.
-Repository retention is not guaranteed: removal of a pinned archive blocks a
-fresh fetch rather than silently selecting a different version.
-
-EFI signer: `CachyOS EAC Signing 2026 A`, issued by `CachyOS EAC CA`.
-CA DER SHA-256:
-
-```text
-2decb6430e3ad1221a4e6fd32000297f13be51dc76ab76f41f26fe44c5e836ad
-```
-
-Both EFI binaries have one signature and passed `sbverify --cert` with that CA.
-CachyOS documents this chain as EAC-compatible; Epic's older published key list
-does not enumerate this particular CA, although its beta announcement names
-CachyOS as successfully tested. **Actual acceptance of this imported chain on
-NixOS is not verified.** Do not confuse a cryptographically valid signature with
-Epic allowlist or attestation acceptance.
-
-Signed kernel SHA-256:
-`b90c9ea390ecc35832bb64c3ab983d0814416989be64a7d3abce84011f4457d7`.
-Signed loader SHA-256:
-`a7e096f6cb7bcdc4f32282f5b2ddbeb22ea2e870f2f5cbde26ec89542764e261`.
-
-## Repository changes
-
-| File | Purpose |
-| --- | --- |
-| `flake.nix` | Build-only kernel, loader, certificate, installer, diagnostics, Jupiter system/initrd/boot-bundle outputs |
-| `modules/system/default.nix` | Static import of the opt-in module |
-| `hosts/jupiter/default.nix` | Suppress qrcam package, autoload and modprobe options only inside EAC |
-| `modules/system/boot/eac/default.nix` | Specialisation, security settings and non-installing boot bundle |
-| `modules/system/boot/eac/packages.nix` | Authenticated binary imports, config metadata and module verifier |
-| `modules/system/boot/eac/kernel.config` | Exact config extracted from the pinned signed kernel; checked byte-for-byte at build time |
-| `modules/system/boot/eac/diagnostics.nix` | Read-only preflight with explicit failures and unknowns |
-| `modules/system/boot/eac/darlings.nix` | Persistence boundary; deliberately no invented EAC service state |
-| `modules/system/boot/eac/README.md` | Architecture, trust, operation and unresolved requirements |
-| `AGENTS.md`, `hosts/AGENTS.md` | Guidance for the new module and build-only outputs; correct Jupiter's stale darlings matrix |
-
-No new flake input or system package is added to the normal host. Other hosts
-keep their existing settings. Normal Jupiter has **no EAC specialisation** by
-default. The `jupiter-eac*` outputs evaluate an extended Jupiter configuration
-with `tiebe.system.boot.eac.enable = true`, then select its `eac` specialisation.
-Do not enable that option in the regular host before reviewing the boot policy.
+No second distribution, root partition or USB test stick is required. Both paths
+use the installed NixOS userspace and existing Btrfs mounts. **Fortnite acceptance
+is not established:** EAC service integration, real hardware boot and attestation
+remain separate validation gates. Building does not install or activate anything.
 
 ## Boot architecture
 
-The proposed EAC path is firmware -> original CachyOS-signed systemd-boot ->
-original CachyOS-signed kernel + NixOS-generated external initrd -> existing
-NixOS userspace and persistent mounts. The kernel's built-in ephemeral module
-certificate authenticates the original matching module tree. No local module
-builds, kernel rebuilds, UKI wrapping, stripping, patchelf or re-signing occur.
-`runCommand` imports do not run normal ELF fixup phases. Only depmod indexes are
-added; kernel and module bytes are compared with the authenticated archive.
+- **Normal:** firmware -> personally signed systemd-boot -> personally signed
+  Lanzaboote generation stub -> hash-authenticated kernel and initrd -> NixOS.
+- **EAC:** firmware -> original CachyOS-signed systemd-boot -> original signed
+  CachyOS EAC kernel plus NixOS initrd -> the same NixOS installation.
 
-`boot.kernelPackages` uses Nixpkgs's existing `linuxPackagesFor` scope, with an
-immutable binary kernel exposing the actual release, target, version predicates,
-features and config interface. Attempts to patch it or change its feature set
-fail. A `dev` output contains extracted original vmlinux/BTF, config and the
-public module certificate, **not an SDK for compiling external modules**.
-This supports Nixpkgs BTF consumers without rebuilding signed code.
-Nixpkgs `linuxManualConfig` and the existing xddxdd flake build kernels, so they
-cannot preserve CachyOS's original image signatures.
+Normal signing uses pinned upstream Lanzaboote v1.2.0 without a new flake input.
+Its signed stubs bind the kernel/initrd hashes; the normal kernel does not need
+an independent Authenticode signature. The normal CachyOS package selection is
+retained. Nixpkgs's image-only rebuild embeds the aggregated kmodigest module
+certificates, including qrcam's v4l2loopback, before the image is authenticated.
+The original modules remain unchanged. Actual qrcam loading must be checked
+at the normal-boot checkpoint; static certificate binding is not runtime proof.
+Normal integrity lockdown/module enforcement is enabled; hibernation is not
+compatible with this lockdown policy.
 
-All 6,594 supplied modules are retained compressed as shipped. The verifier
-checks their detached CMS/ECDSA-SHA512 signatures against the certificate inside
-the authenticated kernel. Empty `modinfo` signer fields are **not** reliable
-unsigned-module evidence: the current kmod parser fails to display these ECDSA
-signatures. The NVMe module was independently verified with OpenSSL CMS.
+EAC is deliberately **outside normal deployed generations**. Lanzaboote signs
+all specialisations; the normal signing module and installer reject an `eac`
+child rather than re-sign vendor artifacts. `.#jupiter-eac*` evaluates a separate
+extended Jupiter configuration, selects its `eac` specialisation and disables
+personal signing there. qrcam is excluded only in that EAC configuration.
 
-The upstream config has Btrfs built-in; NVMe, AHCI, xHCI, USB storage/HID,
-AMDGPU, Intel igc and Realtek r8169 support are present. NixOS firmware packaging
-and Jupiter's hardware module requests remain inherited. No hardware boot has
-been tested, and NIC/firmware functionality is not established by config alone.
-The initrd closure supports zstd modules; its `nuke-refs` step must be checked
-for byte preservation in the built initrd. With only one immutable module tree,
-Nixpkgs's aggregation skips its writable certificate-merging branch; no fake
-`modules.cer` is needed. The generated initrd includes Intel microcode already.
+### Internal ESP layout
 
-Jupiter actually enables darlings in `hosts/jupiter/modules.nix`: the experiment
-retains its initrd Btrfs root rollback and `/persist`, `/nix`, `/home`, `/var/log`
-mounts. **Booting the experiment performs the same root-subvolume rollback as
-normal Jupiter.** Back up nonpersistent data first. No rollback is performed by
-building. qrcam is unavailable only in EAC; VR's custom amdgpu and vendor-reset
-must remain disabled. The inherited `reboot-kexec` helper cannot work in EAC;
-use a real firmware reboot.
+| Path | Owner |
+| --- | --- |
+| `EFI/systemd`, `EFI/BOOT`, `EFI/Linux/nixos-*`, `EFI/nixos` | Normal Lanzaboote installer |
+| `EFI/cachyos-eac/systemd-bootx64.efi` | Original CachyOS loader; never personally signed |
+| `EFI/cachyos-eac/<generation>/linux.efi`, `initrd` | Versioned EAC artifacts |
+| `loader/entries/cachyos-eac.conf` | EAC deployment tool |
+| `loader/loader.conf` | Normal installer; shared by both managers |
 
-### Why a separate boot-media bundle
+Use **separate firmware boot entries**. Both systemd-boot binaries read the same
+ESP menu/configuration; merely choosing EAC from the personally signed normal
+manager does **not** establish the accepted EAC chain. For EAC, use **F12 ->
+CachyOS EAC (NixOS)**, then choose the EAC menu item. Normal remains the default.
+The EAC entry's title reminds the user of this requirement. Do not chainload the
+EAC manager through the personal manager and claim equivalent attestation.
 
-Pinned Nixpkgs has no `boot.loader.systemd-boot.package` option. Its installer
-uses `config.systemd.package` and that package's bootctl/source directory.
-Replacing all userspace systemd merely to import a loader is inappropriate.
-Specialisations also share the installed bootloader and ESP configuration.
+Upstream Lanzaboote garbage collection manages `EFI/nixos` and
+`EFI/Linux/nixos-*`, not `EFI/cachyos-eac` or the custom EAC Type #1 entry.
+It does replace the shared loader.conf. Initial migration must move obsolete
+stock NixOS Type #1 entries out of the active menu after backup: their unsigned
+kernels are not the new signed generation stubs. The offline staging helper
+includes installed normal generations and the newly built normal configuration.
+It does not retrofit historical generations' kernel hardening policies.
 
-`jupiter-eac-boot` instead produces a **directory**, not an installer or disk
-image. It contains `EFI/BOOT/BOOTX64.EFI`, the kernel/initrd, an EAC-only Type #1
-entry, public certificates and a symlink retaining the selected stage-2 closure.
-It never runs bootctl, writes EFI variables, changes BootOrder or overwrites the
-current loader. The first proposed test uses a separate FAT-formatted USB ESP
-and firmware's one-time UEFI device menu. It still runs the installed NixOS
-system, not a second distribution.
+`eac-deploy check` is read-only. `install` requires `--approve-esp-write`, a
+realized store bundle, matching mounted FAT UUID, verified original signatures
+and free-space reserve. It creates a direct GC root under
+`/nix/var/nix/gcroots/cachyos-eac/<generation>` **before** ESP writes, stages
+versioned payloads, then atomically publishes the entry. Previous roots and
+payloads are retained. It does not change loader.conf, normal EFI binaries,
+EFI variables, keys, TPM state or BootOrder. Unexpected existing EAC loaders
+are refused rather than silently replaced. Do not deploy concurrently with a
+normal bootloader update. FAT rename/sync is not a transactional filesystem or
+protection against firmware bugs/power loss: keep the verified backup.
 
-CachyOS's actual guide uses separately generated unsigned initrds and Type #1
-entries, and explicitly warns against locally signed UKIs for this path. Epic
-requires measured boot but publishes no mandatory signed-UKI, IMA policy, PCR
-selection or initrd-attestation protocol in the reviewed pages. This makes the
-architecture plausible, **not accepted**: replay the TPM log, verify what was
-measured (including cmdline/initrd), and obtain real EAC validation before
-claiming compatibility. A locally signed UKI would replace the trusted top-level
-signer and is not a solution here.
+## Verified upstream sources and artifacts
 
-The existing unsigned normal kernel/loader cannot boot with Secure Boot enabled
-unchanged. Immediate safe coexistence means manually turning Secure Boot off
-before returning to normal Jupiter. Future normal-boot signing with a separate
-personal db key is permitted by Epic's FAQ, but is **not implemented**. Custom
-MOKs are different: Epic requires all enrolled MOKs to be well-known. Never
-chainload EAC through a personally signed manager and assume it is accepted.
+- [Epic Linux v2 requirements](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2)
+- [Fortnite beta announcement](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta)
+- [Epic player/setup guide](https://www.easy.ac/support/articles#linux-setup)
+- [CachyOS EAC procedure](https://wiki.cachyos.org/configuration/easy_anti_cheat/)
+- [CachyOS Secure Boot procedure](https://wiki.cachyos.org/configuration/secure_boot_setup/)
+- [CachyOS kernel packaging](https://github.com/CachyOS/linux-cachyos/tree/master/linux-cachyos-eac)
+- [CachyOS signing/loader packaging](https://github.com/CachyOS/CachyOS-PKGBUILDS/tree/master/eac)
+- [Lanzaboote v1.2.0](https://github.com/nix-community/lanzaboote/tree/v1.2.0)
 
-## EAC userspace blocker
+Pinned official packages: `linux-cachyos-eac` **7.3.5-2**,
+`systemd-boot-cachyos-signed` **262.2_1-1**,
+`cachyos-eac-signing-key` **1-2**. Archive and detached signature hashes are
+pinned. Package OpenPGP signer:
+`882DCFE48E2051D48E2562ABF3B607488DB35A47`; official pinned keyring plus an
+independently obtained matching key fingerprint bootstrap provenance, not a
+web-of-trust/transparency audit. Removed upstream archives cause fetch failure.
 
-Epic requires an on-demand privileged service and eBPF programs, not a kernel
-module. The official support page links this [installer](https://modules-cdn.eac-prod.on.epicgames.com/service/linux_x64/easyanticheat_eos_setup).
-`eac-service-installer` pins pristine version 0.1.7; SHA-256:
-`f7ca164b189b88197ed8a7041bae54310f51d859ed26853c83703e1be8d4580c`.
-It is unfree and is never executed or installed by this configuration.
+EFI signer: `CachyOS EAC Signing 2026 A`, issued by `CachyOS EAC CA`.
+Both original binaries have one signature and verify against that CA.
 
-Static inspection establishes an FHS loader (`/lib64/ld-linux-x86-64.so.2`),
-libsystemd, libgcc and glibc >=2.34 dependencies; a native systemd service/socket;
-self-updates; authorization/state under `/var/lib/easyanticheat_eos`; and an
-immutable-system sysext at `/var/lib/extensions/easyanticheat_eos.raw`.
-The embedded socket is `@easyanticheat_eos`; service mode uses
-`EAC_MODE_SERVICE=1`. This is not enough to safely reproduce installation:
-state serialization, authorized-user record contents, installation checks,
-update ownership and sysext/unit discovery on NixOS are unverified. An appended
-code-signature marker is present, but its authenticity was **not independently
-verified**; no public verification instructions or redistribution license were
-found on the official download page.
+| Artifact | SHA-256 |
+| --- | --- |
+| EAC CA DER | `2decb6430e3ad1221a4e6fd32000297f13be51dc76ab76f41f26fe44c5e836ad` |
+| Signed EAC kernel | `b90c9ea390ecc35832bb64c3ab983d0814416989be64a7d3abce84011f4457d7` |
+| Signed EAC loader | `a7e096f6cb7bcdc4f32282f5b2ddbeb22ea2e870f2f5cbde26ec89542764e261` |
 
-Therefore no speculative systemd unit or authorization file is installed.
-Running the upstream installer as root is not part of this experiment's safe
-build process. Existing nix-ld is not proof of correct service ABI or lifecycle.
-A complete integration must preserve the executable and use the real upstream
-installation/authorization contract, then persist its documented state and
-possibly sysext on ephemeral-root hosts. No TPM ownership, clearing or secret
-provisioning is justified by the reviewed docs. Existing machine-id persistence
-is inherited; no new state is generated here.
+The EAC importer never rebuilds, strips, patches or re-signs these binaries.
+It verifies all 6,594 original module CMS signatures with the certificate
+extracted from the authenticated kernel. Blank `modinfo` signer fields are
+not unsigned-module evidence for these ECDSA signatures. Earlier initrd
+validation established 42 byte-identical included modules, Intel microcode,
+required drivers, built-in Btrfs and the inherited darlings root rollback.
+Revalidate the final built artifacts before installation.
 
-Epic documents the **Epic Games Launcher and Proton** route. Heroic is retained,
-but Heroic/UMU integration with this new service is unverified. Existing Steam
-Proton EasyAntiCheat Runtime support does not establish v2 support. Do not copy
-Windows EAC service installation recipes into the native service integration.
+Epic explicitly permits personal **db** keys for other boot paths. Custom MOKs
+are different: all enrolled MOKs must be well-known. This design boots directly
+from firmware, without personal MOK enrollment. CachyOS documents its chain as
+EAC-compatible; Epic names CachyOS among tested distributions, but actual
+allowlist/attestation acceptance of this imported chain on NixOS is untested.
 
-## Manual firmware preparation — not performed automatically
+NixOS [#549372](https://github.com/NixOS/nixpkgs/issues/549372) is an open tracking
+issue, not a merged PR. [The maintainer discussion](https://discourse.nixos.org/t/eac-linux-v2-requirements-vs-boot-security-work-in-549372/80560)
+and [shim issue](https://github.com/NixOS/org/issues/45) do not establish an
+Epic-trusted NixOS signing authority. Personal signing is only the normal path.
 
-Use the exact motherboard revision and BIOS manual from
-[GIGABYTE support](https://www.gigabyte.com/Motherboard/Z790-AORUS-ELITE-AX-rev-10/support)
-(or its matching rev-1.x page). Menu locations vary by BIOS; do not flash firmware
-for another board revision. Keep a working recovery USB and any BitLocker/LUKS
-recovery credentials before changing Secure Boot keys or TPM-related settings.
+## Existing disk and firmware evidence
 
-1. In firmware setup, enable **Intel Platform Trust Technology (PTT)** / firmware
-   TPM and **VT-d** / IOMMU. VT-x alone is not DMA isolation. Do not clear the TPM.
-2. Use UEFI boot, not CSM/legacy mode. Check Option ROM/GPU requirements before
-   changing CSM or key databases. Leave Secure Boot disabled until a trusted
-   boot path and a recovery path have been prepared.
-3. Review the [CachyOS Secure Boot guide](https://wiki.cachyos.org/configuration/secure_boot_setup)
-   and its EAC guide. The verified chain requires the exact public CachyOS EAC CA
-   in firmware **db**. A factory Microsoft-only db does not automatically trust
-   this directly signed loader. Verify the DER fingerprint above independently.
-4. Enrollment is a **manual administrative operation**, outside these modules.
-   Use a supported firmware append/import workflow or a separately reviewed
-   sbctl procedure. Preserve necessary PK/KEK/db/dbx and Microsoft/Option ROM
-   authorities; do not blindly replace databases. In Setup Mode the ownership
-   hierarchy must also be established before Secure Boot becomes active.
-   CachyOS's pacman/sbctl paths are not NixOS installation instructions.
-5. Never enroll a personal module-signing MOK for the EAC session, sign the
-   CachyOS artifacts again, run eac-setup on NixOS, or run sbctl sign-all on them.
-   CachyOS reports some firmware can duplicate keys with `--firmware-builtin`;
-   exact Gigabyte behavior is not verified here.
-6. Enable Secure Boot only when the isolated boot medium is prepared. After
-   boot, verify SecureBoot=1, SetupMode=0, TPM2, effective translated IOMMU
-   domains, used signing authorities and measured boot. Firmware reporting
-   Secure Boot enabled does not itself prove the expected image verification.
+Jupiter's ESP is `/dev/nvme0n1p1`, mounted at `/boot`, FAT UUID `020D-1E55`,
+PARTUUID `3bb4e1e3-4358-4511-9326-cbf43930ce80`: 4 GiB partition, approximately
+180 MB used and 4.1 GB available at inspection. Current firmware entry is
+`Boot0001 UEFI OS -> \\EFI\\BOOT\\BOOTX64.EFI`; BootOrder is `0001`.
 
-## Non-activating builds and safe testing
+The verified pre-change backup is root-only:
+`/persist/secureboot/backups/20261202T175548Z-pre-eac/`.
+It contains a full `esp.img`, file tar, file hashes, EFI-variable snapshots,
+factory certificates and firmware/boot-entry inventories. Image SHA-256:
+`0e74a10213fba971c24afc1463df7200dc3b8a59c99a2e9b72286419650a4889`.
+Tar SHA-256:
+`1931a9ee554734ebde1522154e3d6cc0bde77683bbcf8551765afc5d73894872`.
+File hashes were stable across backup. Read-only FAT checking reported the
+mounted volume's dirty bit and boot-sector flag difference, and left the image
+unchanged; this is not a cleanly unmounted filesystem image. Prefer the verified
+file archive for selective recovery. Do not dd a backup onto a mounted ESP.
 
-Build without modifying system generations or the installed bootloader:
+Current PK/KEK/db are absent; dbx revocations are present. Setup Mode is enabled,
+Secure Boot disabled. Factory defaults are readable: PK has one GIGABYTE
+certificate; KEK has Microsoft 2011/2023 and GIGABYTE; db has Microsoft UEFI CA
+2011, Windows UEFI CA 2023, Windows Production PCA 2011 and two distinct GIGABYTE
+certificates. Equal subjects do not imply equal certificates.
+
+CachyOS warns that `--firmware-builtin` can duplicate certificates and cause
+Secure Boot Violation on **Gigabyte/ASUS**. Do not blindly use that flag, restore
+factory keys, or omit unique OEM authorities. The offline enrollment preparer
+retains and de-duplicates complete factory KEK/db entries by type and bytes,
+adds the owner's KEK/db and CachyOS CA, and prepares the owner's PK separately.
+It never prepares a dbx replacement. Review its inventory before enrollment.
+
+## Private keys and persistence
+
+PKI is `/persist/secureboot/pki`, a runtime string, never a Nix path/input.
+Directories and private key files must be root-owned 0700 / 0600 (0400 also
+accepted for the signing key). No automatic generation, enrollment or TPM
+sealing is configured. The installer refuses symlinked/insecure paths and a
+mismatched certificate/key. `/persist` and `/nix` are already persistent on
+Jupiter, so neither keys nor installed EAC GC roots depend on the wiped root.
+
+File-based sbctl keys are unencrypted but root-only; root compromise can use
+personal normal-boot keys. They cannot sign a CachyOS EAC artifact as CachyOS.
+Keep an encrypted administrative backup outside this machine before enrollment;
+this is independent of whether a USB stick is used for testing. Never commit,
+print or import private keys into the Nix store. Do not use sbctl setup, sign-all,
+rotate-keys, TPM key storage or automatic cryptenroll for this procedure.
+
+## Non-activating preparation
+
+From the repository, build the full closures, not only drvPaths/dry runs:
 
 ```sh
-nix fmt -- flake.nix modules/system/default.nix hosts/jupiter/default.nix modules/system/boot/eac/*.nix
-nix flake check --no-build
-nix build .#eac-kernel .#eac-bootloader .#eac-certificates --no-link
-nix build .#eac-diagnostics --out-link result-eac-diagnostics
-nix build .#jupiter-eac-initrd --out-link result-eac-initrd
-nix build .#jupiter-eac --out-link result-eac-system
-nix build .#jupiter-eac-boot --out-link result-eac-boot
+nix build .#jupiter-secureboot --out-link /tmp/jupiter-normal
+nix build .#jupiter-eac-boot --out-link /tmp/jupiter-eac-boot
+nix build .#jupiter-secureboot-stage --out-link /tmp/jupiter-sign-stage
+nix build .#jupiter-secureboot-sbctl-config --out-link /tmp/jupiter-sbctl-config
+nix build .#eac-deploy --out-link /tmp/jupiter-eac-deploy
+nix build .#eac-prepare-enrollment --out-link /tmp/jupiter-enrollment-tool
 ```
 
-Do **not** run `nixos-rebuild switch`, `nixos-rebuild boot`, bootctl install/update,
-or activate the specialisation from the current running system. Secure Boot
-policy is established by reboot, not by switching the userspace profile.
+Keep these build-result GC roots until deployment roots/profiles are established.
+A copied EFI file alone cannot retain the referenced NixOS closure. Building or
+staging must not call nixos-rebuild boot/switch or modify the active ESP.
 
-Recorded validation:
+Offline key generation, if the PKI does not already exist:
 
-| Check | Result |
+```sh
+sudo install -d -m0700 /persist/secureboot/pki
+# Inside: nix shell --inputs-from . nixpkgs#sbctl nixpkgs#dosfstools nixpkgs#efitools nixpkgs#efibootmgr nixpkgs#sbsigntool nixpkgs#rsync
+sudo "$(command -v sbctl)" --config /tmp/jupiter-sbctl-config create-keys
+sudo find /persist/secureboot/pki -type d -exec chmod 0700 {} +
+sudo find /persist/secureboot/pki -type f -name '*.key' -exec chmod 0600 {} +
+sudo /tmp/jupiter-enrollment-tool/bin/eac-prepare-enrollment \
+  --pki /persist/secureboot/pki \
+  --factory-variables /persist/secureboot/backups/20261202T175548Z-pre-eac/efivars \
+  --out /persist/secureboot/enrollment
+```
+
+Do not overwrite an existing PKI or enrollment directory; inspect it instead.
+The preparer only reads **public certificates**, never private key contents.
+With the inspected factory defaults, expect 1 PK, 4 KEK and 7 db entries. Save
+and review `inventory.json` and `SHA256SUMS`; compare the CachyOS CA fingerprint.
+No EFI variables have been changed by these commands.
+
+For actual normal signed-artifact validation, create a **regular scratch file**
+(not a disk device) under `/persist/secureboot/staging`, mode 0600, truncate it
+to 4 GiB, format that file FAT32 and loop-mount it at
+`/persist/secureboot/staging/normal-esp`. Then run:
+
+```sh
+sudo /tmp/jupiter-sign-stage/bin/secure-boot-stage /persist/secureboot/staging/normal-esp
+```
+
+The helper refuses `/boot`, its aliases/bind mounts and any non-FAT target.
+It signs installed normal generations and the new normal system using real
+host-only keys. It neither creates EFI entries nor changes the active ESP.
+Verify manager/stub signatures and the stubs' `.linuxh` / `.initrdh` hashes;
+inspect normal module-certificate binding, qrcam and initrd artifacts. Keep the
+scratch filesystem mounted only while preparing/inspecting it.
+
+Run `eac-deploy check --bundle /tmp/jupiter-eac-boot --esp /boot` read-only once
+the entire EAC bundle is built. No unsigned/manual fake boot bundle is a valid
+substitute for a completed system build.
+
+## Staged installation — separate explicit approvals required
+
+**These commands are a reviewed procedure, not authorization to execute them.**
+No step automatically continues into the next. Stop on any failed verification.
+Back up nonpersistent user data: both paths retain Jupiter's existing darlings
+initrd, which rolls back the root subvolume on boot.
+
+### A. Approval: write the active ESP
+
+Present backup verification, complete build results, staged signatures, free
+space and an exact proposed file list first. No key/EFI-variable changes here.
+With the scratch FAT mounted and inspected:
+
+```sh
+sudo "$(command -v rsync)" -r --checksum --delay-updates \
+  /persist/secureboot/staging/normal-esp/EFI/ /boot/EFI/
+sudo /tmp/jupiter-eac-deploy/bin/eac-deploy install \
+  --bundle /tmp/jupiter-eac-boot --esp /boot --approve-esp-write
+sync
+```
+
+Do not copy the scratch loader.conf yet. Do not use rsync --delete. Verify all
+new active-file signatures/hashes after copying. EAC deployment retains its own
+GC root and leaves the normal default/menu configuration intact.
+
+### B. Approval: activate the new boot configuration
+
+Before enabling Secure Boot, inspect and move the obsolete stock
+`/boot/loader/entries/nixos-*.conf` files into a root-only directory in the
+verified backup, preserving `cachyos-eac.conf` and other operating systems'
+entries. This is reversible menu migration, not deleting NixOS generations.
+Then, only after this separate approval:
+
+```sh
+sudo nix-env --profile /nix/var/nix/profiles/system --set /tmp/jupiter-normal
+sudo /tmp/jupiter-normal/bin/switch-to-configuration boot
+```
+
+This changes the system profile and boot configuration, not the current running
+userspace. The guarded upstream installer signs normal generations, updates
+shared loader.conf and collects its unused owned payloads. Validate all normal
+stubs and the unchanged EAC loader/entry afterward. **Do not run switch**.
+
+### C. Approval: create EFI boot entries
+
+These commands add entries without changing BootOrder. Verify the ESP's current
+PARTUUID/device still match the inspection before executing:
+
+```sh
+sudo "$(command -v efibootmgr)" --create-only --disk /dev/nvme0n1 --part 1 \
+  --label 'NixOS (signed)' --loader '\EFI\systemd\systemd-bootx64.efi'
+sudo "$(command -v efibootmgr)" --create-only --disk /dev/nvme0n1 --part 1 \
+  --label 'CachyOS EAC (NixOS)' --loader '\EFI\cachyos-eac\systemd-bootx64.efi'
+```
+
+Use the actual returned IDs; do not guess them. Preserve original Boot0001 and
+BootOrder. No BootNext or reboot is implicit. Obtain new approval if changing
+BootOrder/BootNext later. The same normal signed manager is also at the existing
+fallback path, so the existing default entry remains usable.
+
+### D. Approval: enroll firmware keys
+
+Preconditions: completed/staged/installed signed normal path, preserved recovery
+entry, current Setup Mode, reviewed 1/4/7 certificate inventory, secure key
+backup, matching motherboard revision and intact saved dbx. Confirm that Secure
+Boot is still disabled before enrolling; PK enrollment leaves Setup Mode and
+firmware behavior must not be assumed harmless. Do not use a personal MOK.
+
+The [efitools 1.9.2 manual](https://manpages.debian.org/testing/efitools/efi-updatevar.1.en.html)
+documents `-e -f` for raw EFI signature lists **only in Setup Mode**. After
+separate approval and inventory review, enroll db first, KEK second, PK last:
+
+```sh
+sudo "$(command -v efi-updatevar)" -e -f /persist/secureboot/enrollment/db.esl db
+sudo "$(command -v efi-updatevar)" -e -f /persist/secureboot/enrollment/KEK.esl KEK
+sudo "$(command -v efi-updatevar)" -e -f /persist/secureboot/enrollment/PK.esl PK
+```
+
+Never write dbx. Re-read all enrolled authorities and compare dbx byte-for-byte
+afterward. No TPM clearing, ownership changes or experimental Option-ROM safety
+overrides are permitted.
+
+### E. Approval: firmware changes and reboot
+
+Use the verified BIOS instructions below. Enable PTT/VT-d, disable CSM, enable
+Secure Boot only after trusted paths and keys are ready. Each reboot requires
+its own approval; use a full firmware reboot, not the inherited reboot-kexec.
+First boot normal and verify SecureBoot=1, SetupMode=0, TPM2, signatures, lockdown
+and **qrcam**. Then separately approve another boot: F12 -> CachyOS EAC (NixOS),
+then the EAC menu item. Run `eac-diagnose` as root. PCR readability is not replay,
+quote verification or Epic acceptance; do not launch Fortnite as a substitute
+for completing platform validation.
+
+## Gigabyte Z790 AORUS ELITE AX BIOS instructions
+
+Primary sources: [board manual Rev. 1105](https://download.gigabyte.com/FileList/Manual/mb_manual_z790-ae-series_1105_e.pdf),
+[board-linked Intel 700 BIOS manual](https://download.gigabyte.com/FileList/Manual/mb_manual_intel700series-bios_e.pdf),
+[rev. 1.x support](https://www.gigabyte.com/Motherboard/Z790-AORUS-ELITE-AX-rev-1x/support).
+Page numbers below are **PDF pages**. BIOS FL dated June 19, 2025 matches the
+rev. 1.x release table, but DMI does not identify the PCB revision. Read the
+physical **REV: X.X** marking (board manual p. 2); do not flash another revision.
+No BIOS update is part of this procedure.
+
+| Action | Verified path/control | BIOS PDF page |
+| --- | --- | --- |
+| Enter setup | Delete during POST; F2 switches Easy/Advanced | 2–5 |
+| Enable firmware TPM | Settings -> Miscellaneous -> Intel Platform Trust Technology (PTT) -> Enabled | 22 |
+| Enable Intel DMA isolation | Settings -> Miscellaneous -> VT-d -> Enabled | 22–23 |
+| Inspect TPM | Settings -> Trusted Computing | 23 |
+| Disable legacy boot | Boot -> CSM Support -> Disabled | 27 |
+| Configure Secure Boot | Boot -> Secure Boot, available with CSM disabled | 28 |
+| Select internal path once | F12 Boot Menu or Save & Exit -> Boot Override | 3, 29 |
+| Leave ordinary setup inspection | Save & Exit -> Exit Without Saving | 29 |
+
+PTT supplies TPM 2.0; VT-x alone is not VT-d. Do **not** select TPM Clear, reset,
+pending TPM operations or factory-key restoration. The manual does not document
+Trusted Computing's subordinate controls or FL's exact Custom/Key Management
+file-enrollment dialogs. Obtain photographs of the actual pages before using
+those controls; do not invent labels or assume exiting without saving undoes
+an already executed key write. Linux-side reviewed ESL enrollment avoids relying
+on an undocumented firmware file picker and does not require USB media.
+
+CachyOS additionally documents a Gigabyte “Reset Without Saving” trap after
+reset-to-Setup-Mode. The system is already in Setup Mode; do not reset keys again.
+Avoid enabling Standard mode/Restore Factory Keys if that removes the custom
+CachyOS/owner union. A successful Secure Boot flag alone does not prove which
+certificates the firmware used; inspect the TPM boot log after reboot.
+
+## EAC native service and launcher investigation
+
+Official pristine installer 0.1.7 is packaged, SHA-256
+`f7ca164b189b88197ed8a7041bae54310f51d859ed26853c83703e1be8d4580c`.
+It is dynamically linked through `/lib64/ld-linux-x86-64.so.2` and self-updates;
+never patchelf or strip it. Its appended code-signature authenticity has not
+been independently validated with a published upstream verification procedure.
+
+Further static analysis resolved authorization: upstream `authorizeuser`
+creates an **empty regular file** at
+`/var/lib/easyanticheat_eos/authorizedusers/<uid>`; admission checks the peer's
+kernel-provided SO_PEERCRED UID. No fabricated token is needed, but genuine
+upstream authorization is preferable to manufacturing installation state.
+`verify-installation` can contact the abstract socket and start the privileged
+service, so it is **not necessarily a passive diagnostic**.
+
+Immutable mode detects read-only `/usr` or SteamOS, not NixOS. It generates an
+ext4 sysext at `/var/lib/extensions/easyanticheat_eos.raw`, refreshes sysext and
+writes conventional `/usr` executable/unit paths. Updates validate the supplied
+code signature/version before running an update helper. NixOS unit discovery,
+FHS ABI, authenticated writable-update storage and sysext lifecycle remain
+untested. No installer/service was executed on the host. A disposable isolated
+systemd VM without EFI/TPM passthrough is the appropriate next installation test;
+a fake systemctl or invented service state is not proof.
+
+Epic documents **Epic Games Launcher + Proton**. Heroic documents UMU/default
+Proton-CachyOS capabilities, not EAC-v2 certification. Existing Steam Proton EAC
+Runtime does not establish v2 compatibility. No daemon is installed by this
+experiment. A future real service integration must persist its upstream state,
+authorization and update/sysext data under `/persist`; do not provision TPM
+secrets or alter TPM ownership to compensate for missing integration.
+
+## Compliance and recovery boundaries
+
+| Requirement | Implemented / still requires proof |
 | --- | --- |
-| Scoped `nix fmt -- --check` | Passed |
-| Kernel, loader, certificates, diagnostics and pristine installer builds | Passed; CachyOS package/EFI signatures verified; Epic installer hash pinned, code signature unverified |
-| All imported module signatures | 6,594 cryptographically verified |
-| Verifier negative cases | Tampered module, unsigned module, modified kernel and empty tree rejected; compressed and uncompressed originals accepted |
-| Jupiter EAC initrd build | Passed; all 42 included module files byte-identical to the authenticated upstream tree |
-| Initrd hardware/persistence inspection | NVMe, AMDGPU and USB storage modules present; AHCI/xHCI/HID/SCSI disk and Btrfs built in; Intel microcode and darlings rollback present; qrcam absent |
-| Specialisation isolation | Normal boot remains opt-out; qrcam retained normally and excluded in EAC; root/persist devices inherited; exactly one required LSM argument |
-| EAC system and boot-bundle evaluation | Passed |
-| Full system/boot-bundle build | Dry-run passed; not built (1,275 derivations required) |
-| Whole-flake `nix flake check --no-build` | Normal Jupiter evaluated; blocked by Pluto's pre-existing removed `gnome-photos` package |
-| Runtime diagnostic | Executed in the normal non-EAC session; exit 1, 13 failures and 6 unknowns, not an EAC acceptance test |
+| Trusted EAC kernel/modules/manager | Original signed artifacts preserved and verified; Epic acceptance of this NixOS session untested |
+| Normal Secure Boot and qrcam | Signed stub architecture and aggregated module-cert image binding; full artifact/runtime validation required |
+| TPM2 / measured boot | PTT preparation and kernel support; no TPM currently exposed, real logs/PCR replay/attestation pending |
+| Lockdown / IOMMU / kexec / BPF | EAC configuration explicitly enforces documented settings; effective hardware state needs reboot validation |
+| IMA / UKI / initrd policy | No additional mandatory policy published in reviewed Epic pages; CachyOS documents external unsigned initrds |
+| Persistent keys / closures | Private PKI outside Git/store; approval-gated deployment retains EAC roots before ESP publication |
+| Native service / Heroic | Protocol investigation advanced; end-to-end installation, updates and gameplay still blocked/unverified |
 
-Independent inspection found appended signature envelopes in all 222 currently
-loaded modules' backing files, with no suppressed modinfo errors. That does not
-cryptographically validate the normal kernel's module trust chain, but it does
-show that blank signer fields alone did not establish unsigned modules.
+If firmware remains reachable but rejects boot, separately approve disabling
+Secure Boot temporarily and boot the preserved internal normal path. Restore
+selected files/entries from the verified archive only after approval. Keep the
+original generations and all active EAC GC roots; never garbage-collect the
+only working recovery closure. Removing EAC's entry does not authorize deleting
+its root while any installed entry still references it. CMOS reset does not
+promise to restore authenticated variables; firmware flashing is a distinct,
+potentially destructive recovery operation, not a normal test step.
 
-Inspect the resulting loader entry, kernel hashes/signatures, initrd drivers,
-module-byte equality and root-rollback service before any boot. Keep
-`result-eac-boot` as a GC root: copied USB files alone cannot protect the
-referenced `/nix/store/.../init` closure from garbage collection.
+## Changed files
 
-Only after the full bundle builds and the firmware/recovery plan is reviewed,
-manually copy **the bundle's EFI and loader directories** to an otherwise unused,
-already mounted FAT USB ESP. This can test boot security before service
-integration is complete; it does not enable gameplay. Do not
-copy over `/boot` or modify its loader.conf. Do not run any formatting, mounting
-or copying command unless its device has been positively identified. Select
-that USB through the firmware's one-time UEFI menu, not by chainloading through
-the normal unsigned loader. This procedure remains an untested boot proposal.
-It does not change the default disk boot order.
-
-After an actual EAC boot, run `eac-diagnose` as root. The script only reads
-runtime/filesystem/firmware/TPM evidence. Exit 1 means a failed preflight; exit 2
-means unresolved evidence. It deliberately never reports full compliance:
-file signatures and readable PCRs cannot prove the identity of the executing
-kernel, log/PCR consistency, all accepted authorities or Epic's decision.
-Do not publish full TPM event logs or device identifiers without review.
-
-To revert: shut down, remove the experimental USB, disable Secure Boot if
-returning to the current unsigned normal boot path, and boot Jupiter normally.
-No generation deletion or bootloader replacement is needed. Remove build-result
-GC roots only when no longer using the experiment. Keep TPM state and existing
-keys intact; key removal is a separate manual security-policy decision.
-
-## Requirement-by-requirement status
-
-| Requirement | Implemented evidence / remaining blocker |
-| --- | --- |
-| Epic-trusted signed kernel | Original CachyOS image and valid CA chain imported; Epic recognition for this NixOS session unverified |
-| Signed loaded modules | Original tree, forced verification in kernel, cryptographic verifier; external package/autoload excluded; runtime still untested |
-| Secure Boot | Signed loader/kernel available; firmware enrollment/enforcement not performed; reported current session disabled/Setup Mode |
-| TPM 2.0 | Kernel TPM2/PTT drivers present; current reported session has no TPM devices; manually enable PTT |
-| Measured Boot | Upstream systemd-boot architecture; real firmware log, PCR replay, used authorities and EAC validation untested |
-| IOMMU, no passthrough | Intel default-on config and explicit translated-mode cmdline; current reported default translated; hardware/domain verification required after boot |
-| Lockdown | Signed kernel forces integrity and cmdline explicitly requests it; reported current session is none |
-| kexec disabled at boot | Exact Epic player-guide `sysctl.kernel.kexec_load_disabled=1` cmdline plus sysctl; reported current session is 0 |
-| BPF LSM | Built in and explicit active-LSM list; reported current kernel already has bpf active |
-| IMA / signed UKI / special initrd policy | Not additional published Epic requirements in reviewed sources; EAC kernel has IMA disabled, and CachyOS documents external unsigned initrds |
-| EAC service/eBPF | Official installer pinned, unmodified; no installation/authorization/update integration, so gameplay is blocked |
-| Heroic / Proton | Proton and Epic Launcher documented; Heroic/UMU and actual Fortnite launch not verified |
-| Persistence | Existing NixOS/darlings/machine-id inherited; native EAC service state persistence cannot be finalized before lifecycle contract is validated |
-| Normal boot coexistence | Normal config preserved, isolated media proposed; unchanged unsigned normal path needs Secure Boot off |
-
-Cryptographic validation, build success, successful hardware boot, valid measured
-boot and actual EAC acceptance are separate milestones. None implies the next.
+`flake.nix` exposes normal system/staging/config and EAC deployment/enrollment
+outputs. `hosts/jupiter/modules.nix` enables normal signing and the internal
+EAC tooling, not an EAC child of normal generations. `modules/system/default.nix`
+imports the new signing module. `modules/system/boot/secure-boot/{default,
+installer,kernel-image,stage,darlings}.nix` implement upstream signing, private-key
+preflight, module trust binding, safe offline staging and persistence.
+`eac/default.nix` now builds a versioned internal bundle; `deployment.nix` and
+`enrollment.nix` implement the staged tools. Agent guidance describes the new
+structure. No other host, flake input, credential or private key is changed.

@@ -1,6 +1,7 @@
 {inputs, ...}: {
   imports = [
     ./boot/eac
+    ./boot/secure-boot
     ./boot/systemdboot
     ./boot/plymouth
     ./networking/bluetooth

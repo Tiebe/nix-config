@@ -319,10 +319,19 @@ ShellGPT. AyeChat and its standalone package helper have been removed.
 `modules/system/boot/eac/` supplies the opt-in `tiebe.system.boot.eac` module,
 upstream-signed binary packages, exact embedded `kernel.config` metadata and
 read-only diagnostics. `packages.x86_64-linux.jupiter-eac*` builds Jupiter's
-experimental `eac` specialisation and separate boot-media bundle without
-enabling it in the regular host. No firmware, TPM or bootloader installation is
-performed. See its `README.md` for trust, userspace and validation blockers;
-never claim this is accepted by Epic. It does not install an EAC daemon.
+experimental `eac` specialisation and internal-ESP bundle without putting EAC
+under the normal generation signer. `eac-deploy` requires explicit approval for
+ESP writes, uses `EFI/cachyos-eac`, preserves the normal loader and retains each
+installed closure under `/nix/var/nix/gcroots/cachyos-eac`. The offline
+`eac-prepare-enrollment` tool de-duplicates public factory/owner/CachyOS
+certificates; it never enrolls keys. No EAC daemon is installed or claimed
+accepted by Epic. See the module README for the staged approval procedure.
+
+`modules/system/boot/secure-boot/` owns `tiebe.system.boot.secureBoot`, enabled
+only on Jupiter. Normal-generation signing uses root-only persistent PKI under
+`/persist/secureboot/pki`; private keys must never be Nix paths or store inputs.
+EAC disables this module and preserves upstream signatures. Boot installation,
+key enrollment, EFI entries, activation and reboot require separate approval.
 
 `modules/terminal/utils/reverse-engineering/` is enabled by
 `tiebe.terminal.utils.reverse-engineering.enable` (Jupiter and Victoria).
@@ -399,7 +408,7 @@ framebuffer tracking; the obsolete `screenshare-window-commit.patch` is removed.
 
 ## Host Configurations
 
-- **jupiter**: Main desktop — Intel CPU, AMD GPU, CachyOS kernel, btrfs, Plasma + Hyprland, darlings=false, stateVersion 24.05
+- **jupiter**: Main desktop — Intel CPU, AMD GPU, CachyOS kernel, btrfs, Plasma + Hyprland, darlings=true, stateVersion 24.05
 - **victoria**: Framework AMD laptop — CachyOS kernel zen4, btrfs, Hyprland, darlings=true + evictDarlings=true (FULL ephemeral), stateVersion 25.05. **Designated test host.**
 - **pluto**: Laptop — Intel CPU+GPU, DisplayLink dock, ext4, GNOME, no darlings, stateVersion 23.11
 - **mercury**: WSL2 — GNOME (WSLg), minimal, YubiKey USB passthrough, no hardware-configuration.nix, stateVersion 24.05

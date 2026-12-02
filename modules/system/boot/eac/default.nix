@@ -11,6 +11,12 @@
   packages = import ./packages.nix {inherit pkgs;};
   diagnostics = import ./diagnostics.nix {inherit pkgs packages;};
   commandLine = "init=${config.system.build.toplevel}/init ${toString config.boot.kernelParams}";
+  generation = builtins.substring 0 32 (builtins.baseNameOf config.system.build.toplevel);
+  deployment = import ./deployment.nix {
+    inherit pkgs packages;
+    inherit (cfg.internal) espUUID;
+  };
+  enrollment = import ./enrollment.nix {inherit pkgs packages;};
 in {
   imports = [./darlings.nix];
 
@@ -22,9 +28,27 @@ in {
       internal = true;
       description = "Whether this is the EAC specialisation rather than its parent";
     };
+    internal = {
+      enable = mkEnableOption "the explicit, approval-gated internal ESP deployment tool";
+      espUUID = mkOption {
+        type = types.str;
+        default = "";
+        description = "Expected FAT filesystem UUID; deployment refuses other mounted filesystems";
+      };
+    };
   };
 
   config = lib.mkMerge [
+    (mkIf cfg.internal.enable {
+      assertions = [
+        {
+          assertion = cfg.internal.espUUID != "";
+          message = "Internal EAC deployment requires an explicit ESP filesystem UUID";
+        }
+      ];
+      system.build.eacDeploy = deployment;
+      system.build.eacPrepareEnrollment = enrollment;
+    })
     (mkIf (cfg.enable && !cfg.active) {
       specialisation.eac.configuration = {
         tiebe.system.boot.eac.active = true;
@@ -32,6 +56,8 @@ in {
       };
     })
     (mkIf cfg.active {
+      # Never pass the official EAC images through a personal signing installer.
+      tiebe.system.boot.secureBoot.enable = lib.mkForce false;
       assertions =
         [
           {
@@ -82,30 +108,31 @@ in {
           nativeBuildInputs = [pkgs.sbsigntool];
           passthru.system = config.system.build.toplevel;
         } ''
-          mkdir -p "$out/EFI/BOOT" "$out/EFI/nixos-eac" "$out/loader/entries"
-          cp ${packages.bootloader}/lib/systemd/boot/efi/systemd-bootx64.efi "$out/EFI/BOOT/BOOTX64.EFI"
-          cp ${packages.kernel}/bzImage "$out/EFI/nixos-eac/linux.efi"
-          cp ${config.system.build.initialRamdisk}/${config.system.boot.loader.initrdFile} "$out/EFI/nixos-eac/initrd"
+          mkdir -p "$out/EFI/cachyos-eac/${generation}" "$out/loader/entries"
+          cp ${packages.bootloader}/lib/systemd/boot/efi/systemd-bootx64.efi "$out/EFI/cachyos-eac/systemd-bootx64.efi"
+          cp ${packages.kernel}/bzImage "$out/EFI/cachyos-eac/${generation}/linux.efi"
+          cp ${config.system.build.initialRamdisk}/${config.system.boot.loader.initrdFile} "$out/EFI/cachyos-eac/${generation}/initrd"
           cp -r ${packages.certificates}/share/cachyos-eac "$out/certificates"
-          cat > "$out/loader/loader.conf" <<'EOF'
-          default eac.conf
-          timeout 5
-          editor no
-          auto-entries no
-          auto-firmware no
-          EOF
-          cat > "$out/loader/entries/eac.conf" <<'EOF'
-          title NixOS Jupiter (EAC experiment)
-          linux /EFI/nixos-eac/linux.efi
-          initrd /EFI/nixos-eac/initrd
+          cat > "$out/loader/entries/cachyos-eac.conf" <<'EOF'
+          title NixOS EAC (launch via CachyOS EAC firmware entry)
+          sort-key nixos-eac
+          linux /EFI/cachyos-eac/${generation}/linux.efi
+          initrd /EFI/cachyos-eac/${generation}/initrd
           options ${commandLine}
           EOF
-          # Keep the stage-2 closure alive when this bundle is retained as a GC root.
+          cat > "$out/layout.json" <<'EOF'
+          ${builtins.toJSON {
+            format = 1;
+            inherit generation;
+          }}
+          EOF
+          # A direct GC root created by eac-deploy retains this bundle and stage 2.
           ln -s ${config.system.build.toplevel} "$out/system"
-          cmp ${packages.kernel}/bzImage "$out/EFI/nixos-eac/linux.efi"
-          cmp ${packages.bootloader}/lib/systemd/boot/efi/systemd-bootx64.efi "$out/EFI/BOOT/BOOTX64.EFI"
-          sbverify --cert "$out/certificates/cachyos-eac-ca.crt" "$out/EFI/nixos-eac/linux.efi"
-          sbverify --cert "$out/certificates/cachyos-eac-ca.crt" "$out/EFI/BOOT/BOOTX64.EFI"
+          cmp ${packages.kernel}/bzImage "$out/EFI/cachyos-eac/${generation}/linux.efi"
+          cmp ${packages.bootloader}/lib/systemd/boot/efi/systemd-bootx64.efi "$out/EFI/cachyos-eac/systemd-bootx64.efi"
+          sbverify --cert "$out/certificates/cachyos-eac-ca.crt" "$out/EFI/cachyos-eac/${generation}/linux.efi"
+          sbverify --cert "$out/certificates/cachyos-eac-ca.crt" "$out/EFI/cachyos-eac/systemd-bootx64.efi"
+          (cd "$out"; find EFI loader certificates -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
         '';
     })
   ];

@@ -33,6 +33,11 @@
           darlings.enable = true;
           # evictDarlings.enable = true;
           systemd-boot.enable = true;
+          secureBoot.enable = true;
+          eac.internal = {
+            enable = true;
+            espUUID = "020D-1E55";
+          };
         };
 
         networking = {

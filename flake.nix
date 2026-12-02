@@ -185,6 +185,11 @@
       jupiter-eac = jupiterEac.system.build.toplevel;
       jupiter-eac-initrd = jupiterEac.system.build.initialRamdisk;
       jupiter-eac-boot = jupiterEac.system.build.eacBootBundle;
+      eac-deploy = self.nixosConfigurations.jupiter.config.system.build.eacDeploy;
+      eac-prepare-enrollment = self.nixosConfigurations.jupiter.config.system.build.eacPrepareEnrollment;
+      jupiter-secureboot = self.nixosConfigurations.jupiter.config.system.build.toplevel;
+      jupiter-secureboot-stage = self.nixosConfigurations.jupiter.config.system.build.secureBootStage;
+      jupiter-secureboot-sbctl-config = self.nixosConfigurations.jupiter.config.system.build.secureBootSbctlConfig;
     };
 
     # VM image for testing erase darlings
