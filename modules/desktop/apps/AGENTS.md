@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-39 application modules under `tiebe.desktop.apps.<name>`. Each folder contains `default.nix` + `darlings.nix`.
+40 application modules under `tiebe.desktop.apps.<name>`. Each folder contains `default.nix` + `darlings.nix`.
 
 ## MODULE CATALOG
 
@@ -18,6 +18,7 @@
 | heroic | simple | Heroic Games Launcher (`pkgs.heroic`), enabled on Jupiter |
 | httptoolkit | simple | HTTP debugging proxy |
 | k3b | medium | Optical disc burning — upstream `programs.k3b` (setuid cdrdao/cdrecord wrappers) + `services.udisks2` (Solid's only OpticalDrive backend) + `sg` module + `cdrom` group; `overlays/default.nix` appends `/run/wrappers/bin` to k3b's `qtWrapperArgs` PATH so the setuid tools win |
+| kicad | simple | KiCad EDA suite (`pkgs.kicad`) |
 | lmstudio | simple | LLM interface |
 | legcord | simple | Discord client |
 | localsend | simple | Local file sharing |
@@ -48,7 +49,7 @@
 | vencord | medium | nixcord (`inputs.nixcord`) home-manager module: Vencord-patched Discord + declarative plugin list. Ships the in-repo `plugins/auto-game-go-live` userplugin through `programs.nixcord.userPlugins`, switched on via `extraConfig.plugins` because userplugins are outside nixcord's typed schema. Pairs with `tiebe.desktop.hyprland.sharePicker` |
 | zed | simple | Editor |
 
-REA's toolchain, including Cutter's Qt compatibility patch, is owned solely by
+REA's toolchain is owned solely by
 `modules/terminal/utils/reverse-engineering/` through
 `tiebe.terminal.utils.reverse-engineering.enable`. The desktop `rea` module and
 its duplicate `packages.nix` have been removed; do not reintroduce provider

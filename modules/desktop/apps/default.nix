@@ -13,6 +13,7 @@
     ./httptoolkit
     ./intellij
     ./k3b
+    ./kicad
     ./legcord
     ./localsend
     ./lmstudio

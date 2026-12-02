@@ -322,10 +322,7 @@ It owns REA's Linux analysis toolchain; the duplicate desktop `rea` module and
 its package helper have been removed. Alongside Node.js 24/npm, procps, prlimit,
 Ghidra/JDK 21, GNU binutils, GDB, Rizin, JADX/Apktool/ADB, Binwalk/Unblob,
 mitmproxy, TShark/capinfos, Chromium, WABT, sigrok and Wakaru, it supplies Cutter,
-aapt, apksigner, Frida, file, dtc, ilspycmd, solc and tcpdump. Cutter's promoted
-list widgets use a C++ type alias accepted by Qt 6.12's UI compiler, preserving
-the original template specialization; remove that workaround once Cutter ships
-compatible UI class names. Provider paths and all REA prlimit overrides are
+aapt, apksigner, Frida, file, dtc, ilspycmd, solc and tcpdump. Provider paths and all REA prlimit overrides are
 exported through `environment.sessionVariables`; the pwntools Python environment
 is isolated and does not replace the user's Python. Local package overrides pin
 REA's admitted WABT 1.0.42, sigrok 0.7.2, pyelftools 0.33 and Unicorn 2.1.2

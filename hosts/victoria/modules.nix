@@ -101,6 +101,7 @@
         #bitwarden.enable = true;
         steam.enable = true;
         intellij.enable = true;
+        kicad.enable = true;
         localsend.enable = true;
         lmstudio.enable = true;
         opencode.enable = true;
