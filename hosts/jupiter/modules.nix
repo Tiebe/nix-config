@@ -126,11 +126,11 @@
           picard.enable = true;
           # DankMaterialShell's spotlight launcher replaces rofi.
           rofi.enable = false;
-          quantframe.enable = true;
+          quantframe.enable = false;
           omp.enable = true;
           remanager.enable = true;
           wfinfo-ng.enable = true;
-          frameforge.enable = true;
+          frameforge.enable = false;
         };
       };
 
