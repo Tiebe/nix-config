@@ -316,6 +316,14 @@ ShellGPT. AyeChat and its standalone package helper have been removed.
 `modules/desktop/apps/heroic/` provides Heroic Games Launcher through
 `tiebe.desktop.apps.heroic.enable` (currently Jupiter only), using `pkgs.heroic`.
 
+`modules/system/boot/eac/` supplies the opt-in `tiebe.system.boot.eac` module,
+upstream-signed binary packages, exact embedded `kernel.config` metadata and
+read-only diagnostics. `packages.x86_64-linux.jupiter-eac*` builds Jupiter's
+experimental `eac` specialisation and separate boot-media bundle without
+enabling it in the regular host. No firmware, TPM or bootloader installation is
+performed. See its `README.md` for trust, userspace and validation blockers;
+never claim this is accepted by Epic. It does not install an EAC daemon.
+
 `modules/terminal/utils/reverse-engineering/` is enabled by
 `tiebe.terminal.utils.reverse-engineering.enable` (Jupiter and Victoria).
 It owns REA's Linux analysis toolchain; the duplicate desktop `rea` module and

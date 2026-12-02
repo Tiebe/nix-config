@@ -8,7 +8,7 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
 
 | Host | CPU | GPU | FS | DE | Darlings | Evict | Kernel | stateVersion |
 |------|-----|-----|----|----|----------|-------|--------|--------------|
-| jupiter | Intel | AMD | btrfs | Plasma + Hyprland | false | false | CachyOS | 24.05 |
+| jupiter | Intel | AMD | btrfs | Plasma + Hyprland | **true** | false | CachyOS | 24.05 |
 | victoria | AMD (Framework) | AMD | btrfs | Hyprland | **true** | **true** | CachyOS zen4 | 25.05 |
 | pluto | Intel | Intel + DisplayLink | ext4 | GNOME | false | false | default | 23.11 |
 | mercury | — (WSL2) | — (WSLg) | — | GNOME | false | false | WSL | 24.05 |
@@ -25,6 +25,11 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
   The former `desktop.apps.rea.enable` option has been removed. REA agent registration is
   user-managed with `npx -y rea-agents@6.4.0 setup` after a fresh login.
 - **jupiter** — `desktop.apps.heroic.enable` installs Heroic Games Launcher.
+  Build-only EAC experiments use `.#jupiter-eac`, `.#jupiter-eac-initrd` and
+  `.#jupiter-eac-boot`; ordinary Jupiter keeps its current kernel and qrcam.
+  The reusable `tiebe.system.boot.eac` module is disabled by default; its `eac`
+  specialisation omits qrcam's external v4l2loopback package and load request.
+  See `modules/system/boot/eac/README.md` before attempting a boot.
 - **victoria** — `desktop.apps.solidcraft.enable` installs SolidCraft and its MCP CLI.
 
 ## JUPITER HARDWARE INVENTORY

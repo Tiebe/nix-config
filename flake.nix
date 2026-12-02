@@ -132,6 +132,16 @@
       "x86_64-linux"
     ];
     forAllSystems = nixpkgs.lib.genAttrs systems;
+    eacPkgs = import nixpkgs {
+      system = "x86_64-linux";
+      config.allowUnfree = true;
+    };
+    eacPackages = import ./modules/system/boot/eac/packages.nix {pkgs = eacPkgs;};
+    # Build-only opt-in: the ordinary Jupiter configuration has no EAC specialisation.
+    jupiterEac =
+      (self.nixosConfigurations.jupiter.extendModules {
+        modules = [{tiebe.system.boot.eac.enable = true;}];
+      }).config.specialisation.eac.configuration;
   in {
     overlays = import ./overlays {inherit inputs;};
     formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.alejandra);
@@ -161,6 +171,20 @@
         specialArgs = {inherit inputs outputs;};
         modules = [./hosts/victoria/vm.nix];
       };
+    };
+
+    packages.x86_64-linux = {
+      eac-kernel = eacPackages.kernel;
+      eac-bootloader = eacPackages.bootloader;
+      eac-certificates = eacPackages.certificates;
+      eac-service-installer = eacPackages.serviceInstaller;
+      eac-diagnostics = import ./modules/system/boot/eac/diagnostics.nix {
+        pkgs = eacPkgs;
+        packages = eacPackages;
+      };
+      jupiter-eac = jupiterEac.system.build.toplevel;
+      jupiter-eac-initrd = jupiterEac.system.build.initialRamdisk;
+      jupiter-eac-boot = jupiterEac.system.build.eacBootBundle;
     };
 
     # VM image for testing erase darlings

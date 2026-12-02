@@ -68,9 +68,11 @@ in {
     ];
   };
 
-  boot.extraModulePackages = with config.boot.kernelPackages; [v4l2loopback];
-  boot.kernelModules = ["v4l2loopback"];
-  boot.extraModprobeConfig = ''
+  boot.extraModulePackages =
+    lib.mkIf (!config.tiebe.system.boot.eac.active)
+    (with config.boot.kernelPackages; [v4l2loopback]);
+  boot.kernelModules = lib.mkIf (!config.tiebe.system.boot.eac.active) ["v4l2loopback"];
+  boot.extraModprobeConfig = lib.mkIf (!config.tiebe.system.boot.eac.active) ''
     options v4l2loopback devices=1 video_nr=10 card_label="qrcam" exclusive_caps=1
   '';
 
