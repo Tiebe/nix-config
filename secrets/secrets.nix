@@ -3,13 +3,12 @@ let
   yubikey_5 = "age1yubikey1qtz92pnpac4tgeehratk52syxylpwftlujl8ey5curz4h62mam4kyw5jlsd";
 
   jupiter = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOo3hqDpH8V/FNbLVLhegt9hlbPxMEvMCjUiP8Cr/s4W";
-  mercury = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOy/tfffA9oA8uP2WSBonNHsaOjwGmQApGUmlYY7M2rg";
   victoria = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINH8VnAkXWIeo7FsDte9mgtBxFvu8N8XG1SYURUYM5Pe";
 
   tiebe = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMIle0zbHzFaTojB7DJU5LL76pPSSRY5S+tusC/ZNbi2";
 
   yubikeys = [yubikey_5c yubikey_5];
-  hosts = [jupiter mercury victoria];
+  hosts = [jupiter victoria];
 
   all = yubikeys ++ hosts ++ [tiebe];
 in {

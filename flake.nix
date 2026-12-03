@@ -55,11 +55,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nixos-wsl = {
-      url = "github:nix-community/NixOS-WSL/main";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     nixcord = {
       url = "github:FlameFlag/nixcord";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -171,11 +166,6 @@
         modules = [./hosts/victoria];
       };
 
-      mercury = nixpkgs.lib.nixosSystem {
-        specialArgs = {inherit inputs outputs;};
-        modules = [./hosts/mercury];
-      };
-
       victoria-test-vm = nixpkgs.lib.nixosSystem {
         specialArgs = {inherit inputs outputs;};
         modules = [./hosts/victoria/vm.nix];
@@ -232,7 +222,6 @@
       # Verify all NixOS configurations evaluate
       jupiter = self.nixosConfigurations.jupiter.config.system.build.toplevel;
       victoria = self.nixosConfigurations.victoria.config.system.build.toplevel;
-      mercury = self.nixosConfigurations.mercury.config.system.build.toplevel;
       victoria-test-vm = self.nixosConfigurations.victoria-test-vm.config.system.build.toplevel;
     });
   };

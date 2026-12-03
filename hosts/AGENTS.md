@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-Each host has three files: `default.nix` (hardware only), `modules.nix` (all `tiebe.*` toggles), `hardware-configuration.nix` (generated). Mercury (WSL) has no hardware-configuration.nix.
+Each host has three files: `default.nix` (hardware only), `modules.nix` (all `tiebe.*` toggles), `hardware-configuration.nix` (generated).
 
 ## HOST MATRIX
 
@@ -10,7 +10,6 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
 |------|-----|-----|----|----|----------|-------|--------|--------------|
 | jupiter | Intel | AMD | btrfs | Plasma + Hyprland | **true** | false | CachyOS | 24.05 |
 | victoria | AMD (Framework) | AMD | btrfs | Hyprland | **true** | **true** | CachyOS zen4 | 25.05 |
-| mercury | — (WSL2) | — (WSLg) | — | GNOME | false | false | WSL | 24.05 |
 
 ## SPECIAL HOSTS
 

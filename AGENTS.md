@@ -35,7 +35,7 @@ Keep AGENTS.md accurate. Stale documentation is worse than no documentation.
 
 NixOS flake-based system configuration using flakes. Pure Nix — no other languages. Manages multiple hosts with a modular architecture.
 
-- **Hosts**: jupiter, victoria, mercury (all x86_64-linux)
+- **Hosts**: jupiter, victoria (both x86_64-linux)
 - **Modules**: `modules/{base,desktop,system,services,terminal}/`
 - **Host configs**: `hosts/<hostname>/`
 - **Overlays**: `overlays/`
@@ -55,7 +55,7 @@ nix flake check
 
 # Build a specific host configuration (dry-run)
 nix build .#nixosConfigurations.<host>.config.system.build.toplevel --dry-run
-# Replace <host> with: jupiter, victoria, mercury
+# Replace <host> with: jupiter, victoria
 
 # Build and switch on the current host
 sudo nixos-rebuild switch --flake .#<host>
@@ -419,11 +419,10 @@ framebuffer tracking; the obsolete `screenshare-window-commit.patch` is removed.
 
 - **jupiter**: Main desktop — Intel CPU, AMD GPU, CachyOS kernel, btrfs, Plasma + Hyprland, darlings=true, stateVersion 24.05
 - **victoria**: Framework AMD laptop — CachyOS kernel zen4, btrfs, Hyprland, darlings=true + evictDarlings=true (FULL ephemeral), stateVersion 25.05. **Designated test host.**
-- **mercury**: WSL2 — GNOME (WSLg), minimal, YubiKey USB passthrough, no hardware-configuration.nix, stateVersion 24.05
 
 Each host has:
 - `default.nix` — hardware-specific config ONLY (kernel, hostname, GPU, stateVersion). No module toggles.
-- `hardware-configuration.nix` — generated, not hand-edited (absent on mercury/WSL)
+- `hardware-configuration.nix` — generated, not hand-edited
 - `modules.nix` — imports `../../modules` and sets ALL `config.tiebe.*` toggles in one flat attrset
 
 **Import chain**: flake.nix → hosts/\<host\>/default.nix → modules.nix → ../../modules → all categories. ALL modules are always imported; features are opt-in via `tiebe.*` options.
