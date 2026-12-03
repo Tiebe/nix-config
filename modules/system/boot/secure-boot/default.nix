@@ -15,7 +15,13 @@
     sha256 = "sha256-sr4Kfp6yaXUeyKL6n0Y8/ElcR3momIRC20HFc+LF22s=";
   };
   upstreamLzbt = (import source {inherit pkgs;}).packages.lzbt;
-  guardedLzbt = import ./installer.nix {inherit lib pkgs cfg upstreamLzbt;};
+  guardedLzbt = import ./installer.nix {
+    inherit lib pkgs cfg upstreamLzbt;
+    dbSecret = config.age.secrets.secureBootDb;
+    # Signing precedes activation, so bootstrap with the configured host
+    # identities, not the store-based YubiKey identity references.
+    identityPaths = lib.filter (identity: !lib.hasPrefix "${builtins.storeDir}/" (toString identity)) config.age.identityPaths;
+  };
 in {
   imports = [
     "${source}/nix/modules/lanzaboote.nix"
@@ -30,17 +36,21 @@ in {
       type = types.str;
       default = "/persist/secureboot/pki";
       description = ''
-        Absolute, canonical PKI directory below /persist/secureboot. Provision
-        keys separately, outside Nix: keys/db/db.key is the private signing key
-        and keys/db/db.pem its certificate. The PKI directories must be
-        root-owned mode 0700 and the private key root-owned mode 0600 or 0400.
-        This string is never imported as a Nix path or copied into the store.
+        Absolute, canonical public PKI/recovery directory below /persist/secureboot.
+        keys/db/db.pem remains the signing certificate. The private signing key
+        is managed by agenix under /run, not read from this directory.
+        PKI directories must be root-owned mode 0700. This runtime string is
+        never imported as a Nix path or copied into the store.
       '';
     };
   };
 
   config = mkIf cfg.enable {
     assertions = [
+      {
+        assertion = config.tiebe.base.age.enable;
+        message = "Normal Secure Boot signing requires agenix for its encrypted db key.";
+      }
       {
         assertion = lib.hasPrefix "/persist/secureboot/" cfg.pkiBundle;
         message = "secureBoot.pkiBundle must remain below /persist/secureboot, outside the repository and Nix store.";
@@ -55,6 +65,16 @@ in {
       }
     ];
 
+    # PK and KEK exist only in the encrypted catalog, not in age.secrets.
+    age.secrets.secureBootDb = {
+      file = ../../../../secrets/secure-boot/db.age;
+      path = "/run/secureboot-db.key";
+      owner = "root";
+      group = "root";
+      mode = "0400";
+      symlink = false;
+    };
+
     boot = {
       loader.systemd-boot.enable = lib.mkForce false;
       lanzaboote = {
@@ -62,7 +82,7 @@ in {
         package = lib.mkForce guardedLzbt;
         pkiBundle = cfg.pkiBundle;
         publicKeyFile = lib.mkForce "${cfg.pkiBundle}/keys/db/db.pem";
-        privateKeyFile = lib.mkForce "${cfg.pkiBundle}/keys/db/db.key";
+        privateKeyFile = lib.mkForce config.age.secrets.secureBootDb.path;
         autoGenerateKeys.enable = lib.mkForce false;
         autoEnrollKeys.enable = lib.mkForce false;
         measuredBoot.enable = lib.mkForce false;

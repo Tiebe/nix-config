@@ -2,6 +2,8 @@
   lib,
   pkgs,
   cfg,
+  dbSecret,
+  identityPaths,
   upstreamLzbt,
 }:
 pkgs.writeShellApplication {
@@ -10,6 +12,7 @@ pkgs.writeShellApplication {
     pkgs.coreutils
     pkgs.jq
     pkgs.openssl
+    pkgs.rage
   ];
   text = ''
     installing=false
@@ -32,7 +35,7 @@ pkgs.writeShellApplication {
     pki=${lib.escapeShellArg cfg.pkiBundle}
     [[ "$(realpath -e "$pki")" == "$pki" ]] || fail 'PKI path must be canonical, existing and free of symlinks'
     cert="$pki/keys/db/db.pem"
-    key="$pki/keys/db/db.key"
+    key=${lib.escapeShellArg dbSecret.path}
 
     # A non-writable directory chain prevents another user replacing a checked
     # file. The PKI subtree itself must also be inaccessible to other users.
@@ -49,17 +52,34 @@ pkgs.writeShellApplication {
       read -r owner mode < <(stat -c '%u %a' "$directory")
       (( owner == 0 && 8#$mode == 0700 )) || fail "PKI directory must be root-owned mode 0700: $directory"
     done
-    [[ ! -L "$key" && -f "$key" && ! -L "$cert" && -f "$cert" ]] || fail 'key and certificate must be regular files, not symlinks'
-    read -r owner mode < <(stat -c '%u %a' "$key")
-    (( owner == 0 && (8#$mode == 0600 || 8#$mode == 0400) )) || fail 'private key must be root-owned mode 0600 or 0400'
+    [[ ! -L "$cert" && -f "$cert" ]] || fail 'certificate must be a regular file, not a symlink'
     read -r owner mode < <(stat -c '%u %a' "$cert")
     (( owner == 0 && (8#$mode & 0022) == 0 )) || fail 'certificate must be root-owned and not group/other writable'
 
-    # Only public material is captured. Empty passphrase avoids an unattended
-    # installer hanging on a passphrase prompt; sbctl keys are unencrypted.
+    # agenix activation runs after boot installation, and `rebuild boot`
+    # does not activate at all. Decrypt only db on demand into tmpfs too.
+    [[ "$key" == /run/secureboot-db.key ]] || fail 'db key must stay at its managed volatile path'
+    [[ ! -L "$key" && (! -e "$key" || -f "$key") ]] || fail 'unsafe runtime db key'
+    if [[ -e "$key" ]]; then
+      read -r owner mode < <(stat -c '%u %a' "$key")
+      (( owner == 0 && (8#$mode == 0600 || 8#$mode == 0400) )) || fail 'runtime db key must be root-owned mode 0600 or 0400'
+    fi
+    identities=()
+    for identity in ${lib.escapeShellArgs identityPaths}; do
+      [[ -r "$identity" && -s "$identity" ]] || continue
+      identities+=(--identity "$identity")
+    done
+    ((''${#identities[@]} > 0)) || fail 'no configured host age identity is available'
+    umask 077
+    temporary=$(mktemp "$key.XXXXXXXX")
+    trap 'rm -f -- "$temporary"' EXIT
+    rage --decrypt "''${identities[@]}" ${lib.escapeShellArg (toString dbSecret.file)} > "$temporary"
+    chmod 0400 "$temporary"
+    # Only public material is captured; never print or store private key bytes.
     cert_pub="$(openssl x509 -in "$cert" -pubkey -noout)"
-    key_pub="$(openssl pkey -passin pass: -in "$key" -pubout)"
-    [[ "$cert_pub" == "$key_pub" ]] || fail 'private key does not match certificate'
+    key_pub="$(openssl pkey -passin pass: -in "$temporary" -pubout)"
+    [[ "$cert_pub" == "$key_pub" ]] || fail 'decrypted db key does not match certificate'
+    mv -fT "$temporary" "$key"
 
     # Upstream installs every specialisation. Refuse EAC rather than ever
     # transforming its vendor-authenticated path into a personally signed one.

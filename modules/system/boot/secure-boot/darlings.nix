@@ -8,8 +8,8 @@
   darlings = config.tiebe.system.boot.darlings;
 in {
   config = mkIf (darlings.enable && cfg.enable) {
-    # The PKI is already stored directly on /persist; do not bind-mount it
-    # through the ephemeral root or provision keys during activation.
+    # Public PKI/recovery material and the host age identity persist here.
+    # The decrypted db signing key stays under /run, never on the wiped root.
     fileSystems."/persist".neededForBoot = true;
   };
 }

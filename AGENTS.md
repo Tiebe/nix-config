@@ -330,11 +330,15 @@ tool only prepares public certificates. No EAC daemon is installed or claimed
 accepted by Epic.
 
 `modules/system/boot/secure-boot/` owns `tiebe.system.boot.secureBoot`, enabled
-only on Jupiter. Normal-generation signing uses root-only persistent PKI under
-`/persist/secureboot/pki`; private keys must never be Nix paths or store inputs.
-EAC disables this module and preserves upstream signatures. Normal rebuilds
-install both boot paths; key enrollment, EFI-entry changes and reboot remain
-separate manual operations.
+only on Jupiter. `secrets/secure-boot/{pk,kek,db}.age` contains the existing
+encrypted keys: PK/KEK have only YubiKey recipients, db also has Jupiter's host
+recipient. Only db is declared as an agenix runtime secret, root-only under
+`/run/secureboot-db.key`. The guarded signer decrypts db before boot installation
+too, because activation has not happened yet. Public certificates/recovery
+material remain in `/persist/secureboot/pki`; plaintext private keys must never
+be Nix paths or store inputs. Original plaintext recovery copies are not
+automatically deleted. EAC disables personal signing. Normal rebuilds install
+both boot paths; key enrollment, EFI-entry changes and reboot stay manual.
 
 `modules/terminal/utils/reverse-engineering/` is enabled by
 `tiebe.terminal.utils.reverse-engineering.enable` (Jupiter and Victoria).

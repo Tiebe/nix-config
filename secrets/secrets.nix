@@ -43,4 +43,9 @@ in {
 
   "opencode/apipro-key.age".publicKeys = all;
   "opencode/litellm-key.age".publicKeys = all;
+
+  # Firmware administration keys are recovery-only; no host can decrypt them.
+  "secure-boot/pk.age".publicKeys = yubikeys;
+  "secure-boot/kek.age".publicKeys = yubikeys;
+  "secure-boot/db.age".publicKeys = yubikeys ++ [jupiter];
 }

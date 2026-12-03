@@ -179,19 +179,29 @@ It never prepares a dbx replacement. Review its inventory before enrollment.
 
 ## Private keys and persistence
 
-PKI is `/persist/secureboot/pki`, a runtime string, never a Nix path/input.
-Directories and private key files must be root-owned 0700 / 0600 (0400 also
-accepted for the signing key). No automatic generation, enrollment or TPM
-sealing is configured. The installer refuses symlinked/insecure paths and a
-mismatched certificate/key. `/persist` and `/nix` are already persistent on
-Jupiter, so neither keys nor installed EAC GC roots depend on the wiped root.
+The existing private keys are encrypted as `secrets/secure-boot/{pk,kek,db}.age`.
+PK and KEK have only the two YubiKey recipients and are **not** declared in
+`age.secrets`; they are not automatically decrypted. db also has Jupiter's SSH
+host recipient for unattended signing and is managed by agenix as the root-only
+regular file `/run/secureboot-db.key`, mode 0400.
 
-File-based sbctl keys are unencrypted but root-only; root compromise can use
-personal normal-boot keys. They cannot sign a CachyOS EAC artifact as CachyOS.
-Keep an encrypted administrative backup outside this machine before enrollment;
-this is independent of whether a USB stick is used for testing. Never commit,
-print or import private keys into the Nix store. Do not use sbctl setup, sign-all,
-rotate-keys, TPM key storage or automatic cryptenroll for this procedure.
+Boot installation precedes activation; `nixos-rebuild boot` does not activate.
+The guarded signer therefore also decrypts **only db** from the same ciphertext
+using configured host identities before signing, verifies its public key
+against the existing certificate and atomically publishes it under `/run`.
+It does not depend on prior activation or use a plaintext persistent-key fallback.
+
+`/persist/secureboot/pki` retains public certificates, the owner GUID and legacy
+recovery copies. Original plaintext keys are **not automatically deleted**:
+verify YubiKey recovery and an independent encrypted backup before removing them.
+Until removed, those originals remain accessible to root. PKI directories stay
+root-owned 0700; the signer refuses insecure paths and a mismatched key.
+No key rotation, firmware enrollment, TPM sealing or generation is performed.
+
+Host-key encryption protects Git/backups, not a compromised Jupiter root account.
+Keep an independent encrypted administrative backup. Never commit, print or
+import plaintext private keys into the Nix store. Do not use sbctl setup,
+sign-all, rotate-keys, TPM key storage or automatic cryptenroll for this procedure.
 
 ## Non-activating preparation
 
