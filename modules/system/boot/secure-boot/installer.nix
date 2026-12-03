@@ -73,7 +73,7 @@ pkgs.writeShellApplication {
     umask 077
     temporary=$(mktemp "$key.XXXXXXXX")
     trap 'rm -f -- "$temporary"' EXIT
-    rage --decrypt "''${identities[@]}" ${lib.escapeShellArg (toString dbSecret.file)} > "$temporary"
+    rage --decrypt "''${identities[@]}" ${lib.escapeShellArg "${dbSecret.file}"} > "$temporary"
     chmod 0400 "$temporary"
     # Only public material is captured; never print or store private key bytes.
     cert_pub="$(openssl x509 -in "$cert" -pubkey -noout)"
