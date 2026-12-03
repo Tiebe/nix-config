@@ -137,19 +137,33 @@
       config.allowUnfree = true;
     };
     eacPackages = import ./modules/system/boot/eac/packages.nix {pkgs = eacPkgs;};
-    # Build-only opt-in: the ordinary Jupiter configuration has no EAC specialisation.
+    jupiterBase = nixpkgs.lib.nixosSystem {
+      specialArgs = {inherit inputs outputs;};
+      modules = [./hosts/jupiter];
+    };
+    # Evaluate EAC independently, without a dependency on its own deployment hook.
     jupiterEac =
-      (self.nixosConfigurations.jupiter.extendModules {
-        modules = [{tiebe.system.boot.eac.enable = true;}];
+      (jupiterBase.extendModules {
+        modules = [
+          {
+            tiebe.system.boot.eac = {
+              enable = true;
+              internal.autoUpdate = nixpkgs.lib.mkForce false;
+            };
+          }
+        ];
       }).config.specialisation.eac.configuration;
   in {
     overlays = import ./overlays {inherit inputs;};
     formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.alejandra);
 
     nixosConfigurations = {
-      jupiter = nixpkgs.lib.nixosSystem {
-        specialArgs = {inherit inputs outputs;};
-        modules = [./hosts/jupiter];
+      jupiter = jupiterBase.extendModules {
+        modules = [
+          {
+            tiebe.system.boot.eac.internal.bundle = jupiterEac.system.build.eacBootBundle;
+          }
+        ];
       };
 
       pluto = nixpkgs.lib.nixosSystem {

@@ -36,6 +36,7 @@
           secureBoot.enable = true;
           eac.internal = {
             enable = true;
+            autoUpdate = true;
             espUUID = "020D-1E55";
           };
         };

@@ -318,20 +318,23 @@ ShellGPT. AyeChat and its standalone package helper have been removed.
 
 `modules/system/boot/eac/` supplies the opt-in `tiebe.system.boot.eac` module,
 upstream-signed binary packages, exact embedded `kernel.config` metadata and
-read-only diagnostics. `packages.x86_64-linux.jupiter-eac*` builds Jupiter's
-experimental `eac` specialisation and internal-ESP bundle without putting EAC
-under the normal generation signer. `eac-deploy` requires explicit approval for
-ESP writes, uses `EFI/cachyos-eac`, preserves the normal loader and retains each
-installed closure under `/nix/var/nix/gcroots/cachyos-eac`. The offline
-`eac-prepare-enrollment` tool de-duplicates public factory/owner/CachyOS
-certificates; it never enrolls keys. No EAC daemon is installed or claimed
-accepted by Epic. See the module README for the staged approval procedure.
+read-only diagnostics. Jupiter's normal bootloader installation hook builds and
+deploys the independently evaluated EAC bundle when `eac.internal.autoUpdate`
+is enabled; `sudo nixos-rebuild switch` updates both boot paths. EAC never passes
+through the personal signer. Payload directories are shared across stage-2-only
+updates; each installed closure is retained under
+`/nix/var/nix/gcroots/cachyos-eac`. Standalone `jupiter-eac*` outputs and the
+approval-gated `eac-deploy` remain available for recovery. No hook enrolls keys,
+changes EFI entries, BootOrder or TPM state, or reboots. The offline enrollment
+tool only prepares public certificates. No EAC daemon is installed or claimed
+accepted by Epic.
 
 `modules/system/boot/secure-boot/` owns `tiebe.system.boot.secureBoot`, enabled
 only on Jupiter. Normal-generation signing uses root-only persistent PKI under
 `/persist/secureboot/pki`; private keys must never be Nix paths or store inputs.
-EAC disables this module and preserves upstream signatures. Boot installation,
-key enrollment, EFI entries, activation and reboot require separate approval.
+EAC disables this module and preserves upstream signatures. Normal rebuilds
+install both boot paths; key enrollment, EFI-entry changes and reboot remain
+separate manual operations.
 
 `modules/terminal/utils/reverse-engineering/` is enabled by
 `tiebe.terminal.utils.reverse-engineering.enable` (Jupiter and Victoria).

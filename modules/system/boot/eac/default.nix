@@ -12,6 +12,7 @@
   diagnostics = import ./diagnostics.nix {inherit pkgs packages;};
   commandLine = "init=${config.system.build.toplevel}/init ${toString config.boot.kernelParams}";
   generation = builtins.substring 0 32 (builtins.baseNameOf config.system.build.toplevel);
+  payload = builtins.hashString "sha256" "${packages.kernel}/bzImage ${config.system.build.initialRamdisk}";
   deployment = import ./deployment.nix {
     inherit pkgs packages;
     inherit (cfg.internal) espUUID;
@@ -19,6 +20,26 @@
   enrollment = import ./enrollment.nix {inherit pkgs packages;};
 in {
   imports = [./darlings.nix];
+
+  options.boot.loader.external.installHook = mkOption {
+    apply = installHook:
+      if cfg.internal.autoUpdate
+      then
+        lib.getExe (pkgs.writeShellApplication {
+          name = "install-signed-nixos-and-eac";
+          text = ''
+            ${lib.getExe deployment} check \
+              --bundle ${cfg.internal.bundle} \
+              --esp ${lib.escapeShellArg config.boot.loader.efi.efiSysMountPoint}
+            ${lib.escapeShellArg (toString installHook)} "$@"
+            ${lib.getExe deployment} install \
+              --bundle ${cfg.internal.bundle} \
+              --esp ${lib.escapeShellArg config.boot.loader.efi.efiSysMountPoint} \
+              --approve-esp-write
+          '';
+        })
+      else installHook;
+  };
 
   options.tiebe.system.boot.eac = {
     enable = mkEnableOption "the experimental upstream-signed EAC specialisation (does not install a bootloader)";
@@ -30,6 +51,12 @@ in {
     };
     internal = {
       enable = mkEnableOption "the explicit, approval-gated internal ESP deployment tool";
+      autoUpdate = mkEnableOption "building and installing EAC alongside normal bootloader updates";
+      bundle = mkOption {
+        type = types.nullOr types.package;
+        default = null;
+        description = "Independently evaluated EAC boot bundle, supplied by the flake for automatic updates";
+      };
       espUUID = mkOption {
         type = types.str;
         default = "";
@@ -48,6 +75,18 @@ in {
       ];
       system.build.eacDeploy = deployment;
       system.build.eacPrepareEnrollment = enrollment;
+    })
+    (mkIf cfg.internal.autoUpdate {
+      assertions = [
+        {
+          assertion = cfg.internal.enable && config.tiebe.system.boot.secureBoot.enable && !cfg.active;
+          message = "Automatic EAC deployment requires the normal signed configuration and internal ESP deployment.";
+        }
+        {
+          assertion = cfg.internal.bundle != null;
+          message = "Automatic EAC deployment requires an independently evaluated internal boot bundle.";
+        }
+      ];
     })
     (mkIf (cfg.enable && !cfg.active) {
       specialisation.eac.configuration = {
@@ -108,29 +147,29 @@ in {
           nativeBuildInputs = [pkgs.sbsigntool];
           passthru.system = config.system.build.toplevel;
         } ''
-          mkdir -p "$out/EFI/cachyos-eac/${generation}" "$out/loader/entries"
+          mkdir -p "$out/EFI/cachyos-eac/${payload}" "$out/loader/entries"
           cp ${packages.bootloader}/lib/systemd/boot/efi/systemd-bootx64.efi "$out/EFI/cachyos-eac/systemd-bootx64.efi"
-          cp ${packages.kernel}/bzImage "$out/EFI/cachyos-eac/${generation}/linux.efi"
-          cp ${config.system.build.initialRamdisk}/${config.system.boot.loader.initrdFile} "$out/EFI/cachyos-eac/${generation}/initrd"
+          cp ${packages.kernel}/bzImage "$out/EFI/cachyos-eac/${payload}/linux.efi"
+          cp ${config.system.build.initialRamdisk}/${config.system.boot.loader.initrdFile} "$out/EFI/cachyos-eac/${payload}/initrd"
           cp -r ${packages.certificates}/share/cachyos-eac "$out/certificates"
           cat > "$out/loader/entries/cachyos-eac.conf" <<'EOF'
           title NixOS EAC (launch via CachyOS EAC firmware entry)
           sort-key nixos-eac
-          linux /EFI/cachyos-eac/${generation}/linux.efi
-          initrd /EFI/cachyos-eac/${generation}/initrd
+          linux /EFI/cachyos-eac/${payload}/linux.efi
+          initrd /EFI/cachyos-eac/${payload}/initrd
           options ${commandLine}
           EOF
           cat > "$out/layout.json" <<'EOF'
           ${builtins.toJSON {
-            format = 1;
-            inherit generation;
+            format = 2;
+            inherit generation payload;
           }}
           EOF
           # A direct GC root created by eac-deploy retains this bundle and stage 2.
           ln -s ${config.system.build.toplevel} "$out/system"
-          cmp ${packages.kernel}/bzImage "$out/EFI/cachyos-eac/${generation}/linux.efi"
+          cmp ${packages.kernel}/bzImage "$out/EFI/cachyos-eac/${payload}/linux.efi"
           cmp ${packages.bootloader}/lib/systemd/boot/efi/systemd-bootx64.efi "$out/EFI/cachyos-eac/systemd-bootx64.efi"
-          sbverify --cert "$out/certificates/cachyos-eac-ca.crt" "$out/EFI/cachyos-eac/${generation}/linux.efi"
+          sbverify --cert "$out/certificates/cachyos-eac-ca.crt" "$out/EFI/cachyos-eac/${payload}/linux.efi"
           sbverify --cert "$out/certificates/cachyos-eac-ca.crt" "$out/EFI/cachyos-eac/systemd-bootx64.efi"
           (cd "$out"; find EFI loader certificates -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
         '';

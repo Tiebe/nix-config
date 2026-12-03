@@ -25,15 +25,15 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
   The former `desktop.apps.rea.enable` option has been removed. REA agent registration is
   user-managed with `npx -y rea-agents@6.4.0 setup` after a fresh login.
 - **jupiter** — `desktop.apps.heroic.enable` installs Heroic Games Launcher.
-  `tiebe.system.boot.secureBoot.enable` prepares normal-generation signing with
-  persistent private keys outside Git/store; no deployment has been implied.
-  `.#jupiter-secureboot` and `.#jupiter-eac-boot` build the two internal boot
-  paths. EAC remains outside normal signed generations; its specialisation
-  omits qrcam's load request. Normal qrcam uses CachyOS's matching v4l2loopback,
-  not a duplicate external package.
-  `eac.internal` exposes approval-gated ESP deployment and offline enrollment
-  tools as flake packages. See `modules/system/boot/eac/README.md` for the
-  separate ESP, key, EFI-entry, activation and reboot approval checkpoints.
+  `tiebe.system.boot.secureBoot.enable` signs normal generations using persistent
+  private keys outside Git/store. `eac.internal.autoUpdate` makes ordinary
+  `sudo nixos-rebuild switch` build and deploy the separate official EAC boot
+  path after normal signing. EAC remains outside normal signed generations.
+  Its specialisation omits qrcam's load request; normal qrcam uses CachyOS's
+  matching v4l2loopback, not a duplicate external package. Standalone
+  `jupiter-secureboot` / `jupiter-eac-boot` outputs remain recovery tools.
+  Firmware keys, EFI entries and reboot are never managed by the rebuild hook.
+  See `modules/system/boot/eac/README.md` for routine updates and recovery.
 - **victoria** — `desktop.apps.solidcraft.enable` installs SolidCraft and its MCP CLI.
 
 ## JUPITER HARDWARE INVENTORY

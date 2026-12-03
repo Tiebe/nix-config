@@ -1,9 +1,37 @@
 # Jupiter internal-disk Secure Boot / EAC experiment
 
 No second distribution, root partition or USB test stick is required. Both paths
-use the installed NixOS userspace and existing Btrfs mounts. **Fortnite acceptance
-is not established:** EAC service integration, real hardware boot and attestation
-remain separate validation gates. Building does not install or activate anything.
+use the installed NixOS userspace and existing Btrfs mounts. Jupiter's signed
+EAC boot and automated runtime security checks have passed on hardware.
+Fortnite acceptance and native service/launcher integration remain separate.
+Building alone does not install or activate anything.
+
+## Routine updates
+
+From the normal boot slot, use the ordinary configuration:
+
+```sh
+sudo nixos-rebuild switch
+```
+
+Jupiter enables `tiebe.system.boot.eac.internal.autoUpdate`. The normal system
+closure includes an independently evaluated EAC bundle, including the same
+desktop/user changes. At bootloader installation, the hook preflights EAC,
+runs the unchanged guarded Lanzaboote installer for normal generations, then
+deploys EAC's original signed artifacts and atomically updates its menu entry.
+No `/tmp` links, separate deploy command, firmware changes or reboot are needed.
+`nixos-rebuild boot` also updates both paths; `build` and `test` do not write
+boot artifacts. Continue using the separate CachyOS EAC firmware path for EAC.
+
+The EAC kernel, modules, CA and bootloader remain hash-pinned; a rebuild does not
+silently fetch newer versions or re-sign them. A reviewed package-pin update
+can replace an older loader authenticated by the same official CA. Unknown or
+unsigned existing loaders are refused before normal boot installation.
+Identical kernel/initrd payloads share one ESP directory across stage-2 updates.
+Previous EAC closure roots and payloads remain available for recovery.
+
+The sections below cover offline preparation and manual recovery, not routine
+rebuilds. EAC userspace installer/service provisioning is not automated here.
 
 ## Boot architecture
 
@@ -26,11 +54,12 @@ must be checked after boot; static binding is not runtime proof.
 Normal integrity lockdown/module enforcement is enabled; hibernation is not
 compatible with this lockdown policy.
 
-EAC is deliberately **outside normal deployed generations**. Lanzaboote signs
+EAC is deliberately **outside normal signed specialisations**. Lanzaboote signs
 all specialisations; the normal signing module and installer reject an `eac`
-child rather than re-sign vendor artifacts. `.#jupiter-eac*` evaluates a separate
-extended Jupiter configuration, selects its `eac` specialisation and disables
-personal signing there. qrcam is excluded only in that EAC configuration.
+child rather than re-sign vendor artifacts. The flake derives EAC independently
+from the shared Jupiter configuration with automatic deployment disabled there,
+then supplies its bundle to the normal boot hook. This avoids a build cycle.
+qrcam is excluded only in the EAC configuration.
 
 ### Internal ESP layout
 
@@ -38,7 +67,7 @@ personal signing there. qrcam is excluded only in that EAC configuration.
 | --- | --- |
 | `EFI/systemd`, `EFI/BOOT`, `EFI/Linux/nixos-*`, `EFI/nixos` | Normal Lanzaboote installer |
 | `EFI/cachyos-eac/systemd-bootx64.efi` | Original CachyOS loader; never personally signed |
-| `EFI/cachyos-eac/<generation>/linux.efi`, `initrd` | Versioned EAC artifacts |
+| `EFI/cachyos-eac/<payload-hash>/linux.efi`, `initrd` | Shared immutable EAC kernel/initrd payloads |
 | `loader/entries/cachyos-eac.conf` | EAC deployment tool |
 | `loader/loader.conf` | Normal installer; shared by both managers |
 
@@ -61,12 +90,13 @@ It does not retrofit historical generations' kernel hardening policies.
 realized store bundle, matching mounted FAT UUID, verified original signatures
 and free-space reserve. It creates a direct GC root under
 `/nix/var/nix/gcroots/cachyos-eac/<generation>` **before** ESP writes, stages
-versioned payloads, then atomically publishes the entry. Previous roots and
+shared payloads, then atomically publishes the entry. Previous roots and
 payloads are retained. It does not change loader.conf, normal EFI binaries,
-EFI variables, keys, TPM state or BootOrder. Unexpected existing EAC loaders
-are refused rather than silently replaced. Do not deploy concurrently with a
-normal bootloader update. FAT rename/sync is not a transactional filesystem or
-protection against firmware bugs/power loss: keep the verified backup.
+EFI variables, keys, TPM state or BootOrder. Existing loaders that differ from
+the new pinned binary must verify against the official CachyOS CA before
+replacement. The normal rebuild hook serializes normal and EAC installation;
+do not run a manual deployment concurrently. FAT rename/sync is not a
+transactional filesystem or protection against power loss: keep the backup.
 
 ## Verified upstream sources and artifacts
 
@@ -396,10 +426,10 @@ secrets or alter TPM ownership to compensate for missing integration.
 | --- | --- |
 | Trusted EAC kernel/modules/manager | Original signed artifacts preserved and verified; Epic acceptance of this NixOS session untested |
 | Normal Secure Boot and qrcam | Signed stub architecture and aggregated module-cert image binding; full artifact/runtime validation required |
-| TPM2 / measured boot | PTT preparation and kernel support; no TPM currently exposed, real logs/PCR replay/attestation pending |
-| Lockdown / IOMMU / kexec / BPF | EAC configuration explicitly enforces documented settings; effective hardware state needs reboot validation |
+| TPM2 / measured boot | PTT enabled and automated runtime checks reported passing; actual EAC attestation remains unverified |
+| Lockdown / IOMMU / kexec / BPF | EAC configuration enforces the settings; automated runtime checks reported passing |
 | IMA / UKI / initrd policy | No additional mandatory policy published in reviewed Epic pages; CachyOS documents external unsigned initrds |
-| Persistent keys / closures | Private PKI outside Git/store; approval-gated deployment retains EAC roots before ESP publication |
+| Persistent keys / closures | Private PKI outside Git/store; rebuild deployment retains EAC roots before ESP publication |
 | Native service / Heroic | Protocol investigation advanced; end-to-end installation, updates and gameplay still blocked/unverified |
 
 If firmware remains reachable but rejects boot, separately approve disabling
@@ -414,8 +444,8 @@ potentially destructive recovery operation, not a normal test step.
 ## Changed files
 
 `flake.nix` exposes normal system/staging/config and EAC deployment/enrollment
-outputs. `hosts/jupiter/modules.nix` enables normal signing and the internal
-EAC tooling, not an EAC child of normal generations. `hosts/jupiter/default.nix`
+outputs. `hosts/jupiter/modules.nix` enables normal signing and automatic EAC
+deployment, not an EAC child of normal signed generations. `hosts/jupiter/default.nix`
 uses the kernel-shipped qrcam driver and retains its normal autoload/options
 while excluding it in EAC. `modules/system/default.nix` imports the new signing
 module. `modules/system/boot/secure-boot/{default,installer,kernel-image,stage,

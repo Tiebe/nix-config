@@ -34,13 +34,15 @@ pkgs.writeShellApplication {
     [[ -f "$bundle/layout.json" && -L "$bundle/system" ]] || { echo 'Not an internal EAC boot bundle' >&2; exit 1; }
     generation=$(jq -er '.generation' "$bundle/layout.json")
     [[ "$generation" =~ ^[a-z0-9]{32}$ ]] || { echo 'Invalid generation identity' >&2; exit 1; }
+    payload=$(jq -er '.payload' "$bundle/layout.json")
+    [[ "$payload" =~ ^[a-f0-9]{64}$ ]] || { echo 'Invalid payload identity' >&2; exit 1; }
     system=$(realpath -e "$bundle/system")
     [[ -x "$system/init" ]] || { echo 'Stage-2 closure is not built' >&2; exit 1; }
     nix-store --query --requisites "$bundle" "$system" | xargs -r nix-store --check-validity
     loader=EFI/cachyos-eac/systemd-bootx64.efi
-    artifacts="EFI/cachyos-eac/$generation"
+    artifacts="EFI/cachyos-eac/$payload"
     entry=loader/entries/cachyos-eac.conf
-    [[ $(jq -er '.format' "$bundle/layout.json") == 1 ]] || { echo 'Unknown bundle format' >&2; exit 1; }
+    [[ $(jq -er '.format' "$bundle/layout.json") == 2 ]] || { echo 'Unknown bundle format' >&2; exit 1; }
     cmp ${packages.bootloader}/lib/systemd/boot/efi/systemd-bootx64.efi "$bundle/$loader"
     cmp ${packages.kernel}/bzImage "$bundle/$artifacts/linux.efi"
     sbverify --cert ${packages.certificates}/share/cachyos-eac/cachyos-eac-ca.crt "$bundle/$loader"
@@ -52,7 +54,19 @@ pkgs.writeShellApplication {
     mountpoint -q "$esp" || { echo 'ESP must already be mounted; this tool does not mount devices' >&2; exit 1; }
     [[ $(findmnt -rn -M "$esp" -o FSTYPE) == vfat ]] || { echo 'Target is not FAT' >&2; exit 1; }
     [[ $(findmnt -rn -M "$esp" -o UUID) == ${pkgs.lib.escapeShellArg espUUID} ]] || { echo 'ESP UUID does not match the configured target' >&2; exit 1; }
-    required=$(du -sb "$bundle/EFI" | cut -f1)
+    required=$(stat -c '%s' "$bundle/$entry")
+    if [[ -d "$esp/$artifacts" ]]; then
+      cmp "$bundle/$artifacts/linux.efi" "$esp/$artifacts/linux.efi"
+      cmp "$bundle/$artifacts/initrd" "$esp/$artifacts/initrd"
+    else
+      required=$((required + $(stat -c '%s' "$bundle/$artifacts/linux.efi") + $(stat -c '%s' "$bundle/$artifacts/initrd")))
+    fi
+    if ! cmp -s "$bundle/$loader" "$esp/$loader"; then
+      if [[ -e "$esp/$loader" ]]; then
+        sbverify --cert ${packages.certificates}/share/cachyos-eac/cachyos-eac-ca.crt "$esp/$loader"
+      fi
+      required=$((required + $(stat -c '%s' "$bundle/$loader")))
+    fi
     available=$(df -B1 --output=avail "$esp" | tail -n1 | tr -d ' ')
     ((available >= required + 67108864)) || { echo 'Insufficient ESP free space (64 MiB reserve required)' >&2; exit 1; }
     printf 'Verified bundle: %s\nSystem: %s\nESP: %s\nGeneration: %s\nBytes to stage: %s\n' "$bundle" "$system" "$esp" "$generation" "$required"
@@ -67,9 +81,11 @@ pkgs.writeShellApplication {
     exec 9>${pkgs.lib.escapeShellArg gcRootDirectory}/install.lock
     flock -n 9 || { echo 'Another EAC deployment is active' >&2; exit 1; }
     nix-store --add-root ${pkgs.lib.escapeShellArg gcRootDirectory}/"$generation" --realise "$bundle" >/dev/null
-    # Refuse to replace an unexpected loader: a newer upstream loader requires a
-    # separately reviewed update, not silent replacement of any existing binary.
-    if [[ -e "$esp/$loader" ]]; then cmp "$bundle/$loader" "$esp/$loader"; fi
+    # Only replace an existing loader if it is still authenticated by the
+    # official CA. The new bundle's exact upstream bytes were verified above.
+    if [[ -e "$esp/$loader" ]] && ! cmp -s "$bundle/$loader" "$esp/$loader"; then
+      sbverify --cert ${packages.certificates}/share/cachyos-eac/cachyos-eac-ca.crt "$esp/$loader"
+    fi
     destination="$esp/$artifacts"
     stage="$esp/EFI/cachyos-eac/.stage-$generation"
     entry_stage="$esp/loader/entries/.cachyos-eac-$generation.tmp"
@@ -92,7 +108,7 @@ pkgs.writeShellApplication {
       sync -f "$esp"
       mv -T "$stage" "$destination"
     fi
-    if [[ ! -e "$esp/$loader" ]]; then
+    if ! cmp -s "$bundle/$loader" "$esp/$loader"; then
       cp "$bundle/$loader" "$loader_stage"
       cmp "$bundle/$loader" "$loader_stage"
       mv -T "$loader_stage" "$esp/$loader"
