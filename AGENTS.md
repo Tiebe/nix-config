@@ -35,7 +35,7 @@ Keep AGENTS.md accurate. Stale documentation is worse than no documentation.
 
 NixOS flake-based system configuration using flakes. Pure Nix — no other languages. Manages multiple hosts with a modular architecture.
 
-- **Hosts**: jupiter, pluto, victoria, mercury (all x86_64-linux)
+- **Hosts**: jupiter, victoria, mercury (all x86_64-linux)
 - **Modules**: `modules/{base,desktop,system,services,terminal}/`
 - **Host configs**: `hosts/<hostname>/`
 - **Overlays**: `overlays/`
@@ -55,7 +55,7 @@ nix flake check
 
 # Build a specific host configuration (dry-run)
 nix build .#nixosConfigurations.<host>.config.system.build.toplevel --dry-run
-# Replace <host> with: jupiter, pluto, victoria, mercury
+# Replace <host> with: jupiter, victoria, mercury
 
 # Build and switch on the current host
 sudo nixos-rebuild switch --flake .#<host>
@@ -419,7 +419,6 @@ framebuffer tracking; the obsolete `screenshare-window-commit.patch` is removed.
 
 - **jupiter**: Main desktop — Intel CPU, AMD GPU, CachyOS kernel, btrfs, Plasma + Hyprland, darlings=true, stateVersion 24.05
 - **victoria**: Framework AMD laptop — CachyOS kernel zen4, btrfs, Hyprland, darlings=true + evictDarlings=true (FULL ephemeral), stateVersion 25.05. **Designated test host.**
-- **pluto**: Laptop — Intel CPU+GPU, DisplayLink dock, ext4, GNOME, no darlings, stateVersion 23.11
 - **mercury**: WSL2 — GNOME (WSLg), minimal, YubiKey USB passthrough, no hardware-configuration.nix, stateVersion 24.05
 
 Each host has:

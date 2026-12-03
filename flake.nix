@@ -166,11 +166,6 @@
         ];
       };
 
-      pluto = nixpkgs.lib.nixosSystem {
-        specialArgs = {inherit inputs outputs;};
-        modules = [./hosts/pluto];
-      };
-
       victoria = nixpkgs.lib.nixosSystem {
         specialArgs = {inherit inputs outputs;};
         modules = [./hosts/victoria];
@@ -236,7 +231,6 @@
     in {
       # Verify all NixOS configurations evaluate
       jupiter = self.nixosConfigurations.jupiter.config.system.build.toplevel;
-      pluto = self.nixosConfigurations.pluto.config.system.build.toplevel;
       victoria = self.nixosConfigurations.victoria.config.system.build.toplevel;
       mercury = self.nixosConfigurations.mercury.config.system.build.toplevel;
       victoria-test-vm = self.nixosConfigurations.victoria-test-vm.config.system.build.toplevel;

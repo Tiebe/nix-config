@@ -10,7 +10,6 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
 |------|-----|-----|----|----|----------|-------|--------|--------------|
 | jupiter | Intel | AMD | btrfs | Plasma + Hyprland | **true** | false | CachyOS | 24.05 |
 | victoria | AMD (Framework) | AMD | btrfs | Hyprland | **true** | **true** | CachyOS zen4 | 25.05 |
-| pluto | Intel | Intel + DisplayLink | ext4 | GNOME | false | false | default | 23.11 |
 | mercury | — (WSL2) | — (WSLg) | — | GNOME | false | false | WSL | 24.05 |
 
 ## SPECIAL HOSTS
@@ -63,7 +62,7 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
 
 - `default.nix` — NEVER put module toggles here. Hardware/kernel/hostname/stateVersion only.
 - `modules.nix` — One flat attrset: `config.tiebe = { ... };`. Imports `../../modules`.
-- Two users configured: `tiebe` (primary) and `robbin` (secondary, jupiter+pluto only).
+- Two users configured: `tiebe` (primary) and `robbin` (secondary, Jupiter only).
 
 ## ANTI-PATTERNS
 
