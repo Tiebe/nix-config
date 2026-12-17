@@ -173,6 +173,7 @@
     };
 
     packages.x86_64-linux = {
+      nuvio = nixpkgs.legacyPackages.x86_64-linux.callPackage ./modules/desktop/apps/nuvio/package.nix {};
       eac-kernel = eacPackages.kernel;
       eac-bootloader = eacPackages.bootloader;
       eac-certificates = eacPackages.certificates;

@@ -316,6 +316,10 @@ ShellGPT. AyeChat and its standalone package helper have been removed.
 `modules/desktop/apps/heroic/` provides Heroic Games Launcher through
 `tiebe.desktop.apps.heroic.enable` (currently Jupiter only), using `pkgs.heroic`.
 
+`modules/desktop/apps/nuvio/` provides the opt-in `tiebe.desktop.apps.nuvio.enable`
+module and the `nuvio` flake package. The upstream x86_64 AppImage is pinned in
+`package.nix`; update it with `nix run nixpkgs#nix-update -- --flake --version=unstable nuvio`.
+
 `modules/system/boot/eac/` supplies the opt-in `tiebe.system.boot.eac` module,
 upstream-signed binary packages, exact embedded `kernel.config` metadata and
 read-only diagnostics. Jupiter's normal bootloader installation hook builds and

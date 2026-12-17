@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-40 application modules under `tiebe.desktop.apps.<name>`. Each folder contains `default.nix` + `darlings.nix`.
+Application modules live under `tiebe.desktop.apps.<name>`. Each folder contains `default.nix` + `darlings.nix`.
 
 ## MODULE CATALOG
 
@@ -25,6 +25,7 @@
 | media | simple | Media players |
 | minecraft | simple | Game |
 | music-assistant | simple | Music Assistant Companion (`pkgs.music-assistant-desktop`) — official desktop client for a self-hosted Music Assistant server |
+| nuvio | simple | Nuvio Desktop, packaged from the upstream x86_64 AppImage with libmpv and WebKitGTK; also available as `nix run .#nuvio` |
 | obsidian | simple | Notes |
 | office | simple | LibreOffice |
 | omp | simple | Oh My Pi AI coding agent (`inputs.omp` home-manager module), declarative `~/.omp/agent/config.yml` via `programs.omp.settings`, and a global always-apply NixOS rule (`config/rules/nixos.md` → `~/.omp/agent/rules/`) that reaches main sessions and task subagents |

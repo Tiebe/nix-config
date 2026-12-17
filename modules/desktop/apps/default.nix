@@ -20,6 +20,7 @@
     ./media
     ./minecraft
     ./music-assistant
+    ./nuvio
     ./obsidian
     ./office
     ./omp
