@@ -29,9 +29,7 @@ in {
 
     virtualisation.oci-containers.backend = "podman";
 
-    # V1 registries.conf schema; this is exactly what the removed
-    # `virtualisation.containers.registries.search` shim expanded to.
-    virtualisation.containers.registries.settings.registries.search.registries = ["docker.io"];
+    virtualisation.containers.registries.settings.unqualified-search-registries = ["docker.io"];
 
     users.users.tiebe.extraGroups = ["podman"];
   };
