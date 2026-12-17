@@ -33,6 +33,7 @@ Each host has three files: `default.nix` (hardware only), `modules.nix` (all `ti
   Firmware keys, EFI entries and reboot are never managed by the rebuild hook.
   See `modules/system/boot/eac/README.md` for routine updates and recovery.
 - **victoria** — `desktop.apps.solidcraft.enable` installs SolidCraft and its MCP CLI.
+- **victoria** — `desktop.apps.nuvio.enable` installs Nuvio Desktop.
 
 ## JUPITER HARDWARE INVENTORY
 

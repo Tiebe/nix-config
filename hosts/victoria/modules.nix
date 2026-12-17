@@ -95,6 +95,7 @@
         wezterm.enable = true;
         media.enable = true;
         music-assistant.enable = true;
+        nuvio.enable = true;
         parsec.enable = true;
         office.enable = true;
         thunderbird.enable = true;
