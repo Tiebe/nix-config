@@ -94,9 +94,9 @@ in {
               install_url = "https://addons.mozilla.org/firefox/downloads/latest/bitwarden-password-manager/latest.xpi";
               installation_mode = "force_installed";
             };
-            # StudyTools
-            "studytools@qkeleq10.dev" = {
-              install_url = "https://addons.mozilla.org/firefox/downloads/latest/studytools/latest.xpi";
+            # Consent-O-Matic
+            "gdpr@cavi.au.dk" = {
+              install_url = "https://addons.mozilla.org/firefox/downloads/latest/consent-o-matic/latest.xpi";
               installation_mode = "force_installed";
             };
             # Enhanced GitHub
